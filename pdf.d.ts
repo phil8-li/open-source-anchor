@@ -1,0 +1,126 @@
+import type {Anchor, Range, ResolveResult, Source} from './index.js'
+
+export type Rotation = 0 | 90 | 180 | 270
+/** Axis-aligned box in PDF user space (points, origin bottom-left, before /Rotate). */
+export type PdfBox = [x1: number, y1: number, x2: number, y2: number]
+/** Text-direction quad in PDF user space: baseline-side corners first, then the ascent side. */
+export type PdfQuad = [blX: number, blY: number, brX: number, brY: number, trX: number, trY: number, tlX: number, tlY: number]
+/** Fractions of the displayed page (after crop and /Rotate), origin top-left. */
+export type NormalizedBox = {x: number; y: number; width: number; height: number}
+export type PdfPageSize = {width: number; height: number}
+
+/** The parts of a PDF.js text item the adapter reads. */
+export interface PdfTextItemLike {
+  str: string
+  transform: readonly number[]
+  width?: number
+  height?: number
+  dir?: string
+  fontName?: string
+  hasEOL?: boolean
+}
+export interface PdfTextContentLike {
+  items: readonly unknown[]
+  styles?: Readonly<Record<string, {ascent?: number; descent?: number}>>
+}
+/** The parts of a PDF.js PDFPageProxy the adapter reads. */
+export interface PdfPageLike {
+  view: readonly number[]
+  rotate?: number
+  getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
+}
+/** The parts of a PDF.js PDFDocumentProxy the adapter reads. A real PDFDocumentProxy fits. */
+export interface PdfDocumentLike {
+  numPages: number
+  getPage(pageNumber: number): Promise<PdfPageLike>
+  getPageLabels?(): Promise<string[] | null>
+}
+/** The parts of the pdfjs-dist module that extractPdfBytes() uses. */
+export interface PdfJsLike {
+  getDocument(params: {data: Uint8Array; [option: string]: unknown}): {promise: Promise<PdfDocumentLike>; destroy(): Promise<void>}
+}
+
+export type PdfSpan = {start: number; end: number; dir: 'ltr' | 'rtl' | 'ttb'; quad: PdfQuad}
+export type ExtractedPage = {
+  page: number
+  label: string | null
+  rotation: Rotation
+  /** CropBox clipped to MediaBox, as PDF.js reports it. */
+  view: PdfBox
+  /** Displayed size in points after /Rotate. */
+  size: PdfPageSize
+  status: 'extracted'
+  text: string
+  spans: PdfSpan[]
+}
+/**
+ * noText: no text layer (a scan) or white space only. limit: past maxPages or maxCharsPerPage. malformedText: a lone
+ * surrogate in PDF.js text. error: PDF.js failed, or a page box or text quad is not finite or past 3.403e38.
+ */
+export type ExtractionGapReason = 'noText' | 'limit' | 'malformedText' | 'error'
+/** A page without usable text. Its text is '' and spans is empty; geometry is null when the page was not loaded. */
+export type UnextractedPage = {
+  page: number
+  label: string | null
+  rotation: Rotation | null
+  view: PdfBox | null
+  size: PdfPageSize | null
+  status: 'needsExtraction'
+  reason: ExtractionGapReason
+  text: string
+  spans: PdfSpan[]
+}
+export type PdfPageMap = ExtractedPage | UnextractedPage
+export type PdfExtraction = {
+  pageCount: number
+  /** True when maxPages stopped extraction early. */
+  truncated: boolean
+  /** Physical pages without usable text, ascending. */
+  needsExtraction: number[]
+  pages: PdfPageMap[]
+}
+/** A plain object; inherited and unknown keys throw 'invalid options'. */
+export type ExtractOptions = {
+  /** 1..100000, default 1000. Later pages become gaps with reason 'limit'. */
+  maxPages?: number
+  /** 1..10000000, default 1000000. A longer page becomes a gap with reason 'limit'. */
+  maxCharsPerPage?: number
+}
+export type PdfIdentity = Omit<Source, 'pages'>
+export type NeedsExtraction = {status: 'needsExtraction'; pages: number[]}
+export type HighlightBox = {
+  start: number
+  end: number
+  pdf: PdfBox
+  normalized: NormalizedBox
+  visibility: 'visible' | 'partial' | 'hidden'
+}
+export type Highlight = {status: 'highlighted'; page: number; rotation: Rotation; size: PdfPageSize; boxes: HighlightBox[]}
+
+/** Import pdfjs-dist on demand. Rejects with 'pdfjs-dist is not installed' or 'pdfjs-dist failed to load'. */
+export function loadPdfJs(): Promise<PdfJsLike>
+/**
+ * Open PDF bytes with PDF.js, extract, then destroy. Any Uint8Array works, including a Node.js Buffer; the bytes are
+ * copied into a private plain Uint8Array. Rejects with 'invalid PDF data', 'invalid options',
+ * 'pdfjs-dist is not installed', 'pdfjs-dist failed to load', 'invalid PDF' (malformed, encrypted, no pages, or any
+ * PDF.js error) or 'page limit exceeded'.
+ */
+export function extractPdfBytes(data: Uint8Array, options?: ExtractOptions): Promise<PdfExtraction>
+/** Extract from a loaded PDF.js document. Rejects with 'invalid options', 'invalid PDF document' or 'page limit exceeded'. */
+export function extractPdf(pdfDocument: PdfDocumentLike, options?: ExtractOptions): Promise<PdfExtraction>
+/**
+ * Core Source for an extraction ('' for gaps). `identity` is a plain object with only scope, id and version.
+ * Throws 'invalid extraction' or 'invalid document'.
+ */
+export function pdfSource(extraction: PdfExtraction, identity: PdfIdentity): Source
+/**
+ * resolve() that returns needsExtraction instead of concluding from pages without text. Throws 'invalid extraction',
+ * 'invalid document', 'wrong document' or 'invalid anchor'.
+ */
+export function resolvePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity): ResolveResult | NeedsExtraction
+/**
+ * Boxes for a code point range. Every output number is finite: a view or quad coordinate past the largest PDF real
+ * (3.403e38, ISO 32000-1 Annex C) throws 'invalid extraction'. Throws 'invalid extraction', 'invalid coordinates' or
+ * 'invalid range'.
+ */
+export function highlight(extraction: PdfExtraction, range: Range): Highlight | NeedsExtraction

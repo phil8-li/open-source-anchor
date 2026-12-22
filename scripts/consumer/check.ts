@@ -1,0 +1,76 @@
+// Strict NodeNext type check of the packed declarations, compiled in a clean consumer project.
+// It needs neither @types/node nor pdfjs-dist. `@ts-expect-error` lines prove the types reject misuse.
+import {anchor, confirmRelocation, relocate, resolve} from 'open-source-anchor'
+import type {Anchor, RelocationCandidate, ResolveResult, Source} from 'open-source-anchor'
+import {fromSpecificResource, pageResources, toCodePointOffset, toSpecificResource, toUtf16Offset, W3C_CONTEXT}
+  from 'open-source-anchor/w3c'
+import type {CoordinateUnit, ExportedSpecificResource, SelectorResult, SpecificResource} from 'open-source-anchor/w3c'
+import {extractPdf, extractPdfBytes, highlight, loadPdfJs, pdfSource, resolvePdf} from 'open-source-anchor/pdf'
+import type {Highlight, NeedsExtraction, PdfDocumentLike, PdfExtraction} from 'open-source-anchor/pdf'
+
+const doc: Source = {scope: 'demo', id: 'report', version: '1', pages: ['A 🌍 result']}
+const ref: Anchor = anchor(doc, {page: 1, start: 2, end: 3})
+const result: ResolveResult = resolve(ref, {...doc, version: '2', pages: ['cover', ...doc.pages]})
+if (result.status === 'candidate') {
+  const page: number = result.candidate.page
+  void page
+}
+
+const review = relocate(ref, {...doc, version: '2'}, {includeContext: true, maxContextChars: 8, maxCandidates: 5})
+const first: RelocationCandidate | undefined = review.candidates[0]
+if (first) {
+  const confirmed = confirmRelocation(ref, {...doc, version: '2'}, first)
+  const verifiedAnchor: Anchor = confirmed.anchor
+  void verifiedAnchor
+}
+// @ts-expect-error a review status is never a score
+const score: number = review.status
+void score
+if (first) {
+  const {scope, id, version, page, start, end, from} = first
+  const bare = {scope, id, version, page, start, end, from}
+  confirmRelocation(ref, {...doc, version: '2'}, bare)
+  // @ts-expect-error context is all four fields or none
+  confirmRelocation(ref, {...doc, version: '2'}, {...bare, prefix: 'x'})
+  const prefix: string | undefined = first.prefix
+  void prefix
+}
+
+const resources: string[] = pageResources('https://example.org/report.pdf', 1)
+const unit: CoordinateUnit = 'utf-16'
+const target: ExportedSpecificResource = toSpecificResource(ref, doc, {resources, unit, includeContext: false})
+const back: SelectorResult = fromSpecificResource(JSON.parse(JSON.stringify(target)) as unknown, doc, {resources, unit})
+if (back.status === 'anchored') {
+  const quote: string = back.anchor.quote
+  void quote
+}
+// @ts-expect-error unknown coordinate units are not part of the type
+toSpecificResource(ref, doc, {resources, unit: 'utf-8'})
+const described: SpecificResource = {type: 'SpecificResource', purpose: ['tagging', 'describing'], styleClass: 'mark',
+  source: {id: target.source, format: 'application/pdf', language: ['en']}, selector: target.selector}
+// @ts-expect-error the W3C model allows 0 or more purposes, but an empty list carries none
+const empty: SpecificResource = {...described, purpose: []}
+void empty
+const offsets: [number, number] = [toUtf16Offset('a😀', 2), toCodePointOffset('a😀', 3)]
+const context: 'http://www.w3.org/ns/anno.jsonld' = W3C_CONTEXT
+void offsets
+void context
+
+async function pdf(bytes: Uint8Array, loaded: PdfDocumentLike): Promise<void> {
+  const extraction: PdfExtraction = await extractPdfBytes(bytes, {maxPages: 10})
+  const again: PdfExtraction = await extractPdf(loaded)
+  const source: Source = pdfSource(extraction, {scope: 's', id: 'i', version: '1'})
+  const outcome: ResolveResult | NeedsExtraction = resolvePdf(ref, again, {scope: 's', id: 'i', version: '1'})
+  const shown: Highlight | NeedsExtraction = highlight(extraction, {page: 1, start: 0, end: 1})
+  if (shown.status === 'highlighted') {
+    const [x1, y1, x2, y2] = shown.boxes[0]?.pdf ?? [0, 0, 0, 0]
+    const fraction: number = shown.boxes[0]?.normalized.width ?? 0
+    void [x1, y1, x2, y2, fraction]
+  }
+  const lib = await loadPdfJs()
+  const task = lib.getDocument({data: bytes})
+  await task.destroy()
+  void source
+  void outcome
+}
+void pdf

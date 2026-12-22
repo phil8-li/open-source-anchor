@@ -1,0 +1,159 @@
+// Shared validation and Unicode helpers. Not a public entry point: package.json "exports" hides this file.
+// Every error message is a fixed string. Never interpolate source text, quotes or caller identifiers.
+//
+// Inputs are read once into private snapshots, then validated and used from the snapshot only, so an accessor or a
+// proxy cannot change a value between the check and its use. Two kinds of objects exist:
+//   records        Source, Anchor, Range, PDF extraction parts. Any non-array object; fields may be inherited (0.1.0).
+//   plain objects  anything checked against a key allowlist (options, confirmation choices, W3C selectors, PDF identity).
+//                  The prototype must be Object.prototype or null and only own enumerable keys count, so an inherited
+//                  key can neither hide from the allowlist nor supply a value.
+
+/** Throw a fixed-message error. */
+export function fail(message) {
+  throw new Error(message)
+}
+
+export const isObject = value => value !== null && typeof value === 'object'
+/** A non-array object. Fields may be inherited (Source, Anchor and Range accept class instances, as in 0.1.0). */
+export const isRecord = value => isObject(value) && !Array.isArray(value)
+/** An object literal, JSON.parse output or null-prototype object: no other prototype can supply keys. */
+export function isPlainObject(value) {
+  if (!isRecord(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/**
+ * Own enumerable fields of a plain object, copied once into a null-prototype snapshot (each getter runs once), or
+ * undefined when the value is not a plain object. Reads from the snapshot never reach Object.prototype.
+ */
+export const ownFields = value => (isPlainObject(value) ? Object.assign(Object.create(null), value) : undefined)
+
+/** Keys of a snapshot are all in the allowed set. */
+export const keysWithin = (fields, allowed) => Object.keys(fields).every(key => allowed.has(key))
+
+/** A non-blank, well-formed string (the core rule for scope, id, version and quotes). */
+export const isText = value => typeof value === 'string' && value.trim().length > 0 && value.isWellFormed()
+
+/** A well-formed string that may be empty. */
+export const isWellFormedString = value => typeof value === 'string' && value.isWellFormed()
+
+export const isSafeInteger = Number.isSafeInteger
+
+/** Validate a core Source and return a snapshot {scope, id, version, pages}, each field read once. 'invalid document'. */
+export function readSource(doc) {
+  if (!isRecord(doc)) fail('invalid document')
+  const {scope, id, version, pages: list} = doc
+  const pages = Array.isArray(list) ? Array.from(list) : [] // holes become undefined and fail below
+  if (![scope, id, version].every(isText) || !pages.length || !pages.every(isWellFormedString)) fail('invalid document')
+  return {scope, id, version, pages}
+}
+
+/**
+ * Validate an anchor against an already read source and return a snapshot, each field read once, in the order the core
+ * resolver has always used: 'wrong document' for scope or ID substitution first, then 'invalid anchor'.
+ */
+export function readAnchor(ref, doc) {
+  if (!isRecord(ref)) fail('invalid anchor')
+  const {scope, id, version, page, start, end, quote} = ref
+  if (scope !== doc.scope || id !== doc.id) fail('wrong document')
+  if (!isText(quote) || !isText(version) || ![page, start, end].every(isSafeInteger) || page < 1 || start < 0 ||
+    end - start !== codePointLength(quote)) fail('invalid anchor')
+  return {scope, id, version, page, start, end, quote}
+}
+
+/** Number of Unicode code points in a well-formed string. */
+export function codePointLength(text) {
+  let n = 0
+  for (const _ of text) n++
+  return n
+}
+
+/** Code points [start, end) of text, joined. Out-of-range ends are clamped like Array#slice. */
+export function sliceCodePoints(text, start, end) {
+  return Array.from(text).slice(start, end).join('')
+}
+
+/** UTF-16 index of a code point offset, or -1 when the offset is past the end of the text. */
+export function codePointToUtf16(text, offset) {
+  let cp = 0
+  let u16 = 0
+  while (cp < offset) {
+    if (u16 >= text.length) return -1
+    u16 += text.codePointAt(u16) > 0xffff ? 2 : 1
+    cp++
+  }
+  return u16
+}
+
+/** Code point offset of a UTF-16 index, or -1 when the index is past the end or splits a surrogate pair. */
+export function utf16ToCodePoint(text, index) {
+  if (index > text.length) return -1
+  let cp = 0
+  let u16 = 0
+  while (u16 < index) {
+    u16 += text.codePointAt(u16) > 0xffff ? 2 : 1
+    cp++
+  }
+  return u16 === index ? cp : -1
+}
+
+/**
+ * Every exact occurrence of quote in text, overlapping ones included, in order, as code point offsets.
+ * Stops after `limit` hits so a pathological page cannot make the call unbounded. Work is linear in the text.
+ * @returns {{starts: number[], more: boolean}} more is true when another occurrence exists past the limit
+ */
+export function findOccurrences(text, quote, limit) {
+  const starts = []
+  let u16 = 0 // UTF-16 position already converted
+  let cp = 0 // code points before u16
+  let at = text.indexOf(quote)
+  while (at >= 0) {
+    if (starts.length === limit) return {starts, more: true}
+    while (u16 < at) {
+      u16 += text.codePointAt(u16) > 0xffff ? 2 : 1
+      cp++
+    }
+    starts.push(cp)
+    at = text.indexOf(quote, at + 1)
+  }
+  return {starts, more: false}
+}
+
+/**
+ * Read an options bag. Unknown keys are rejected so a typo never silently widens the output.
+ * @param {unknown} options caller value (undefined means defaults); must be a plain object
+ * @param {Record<string, (value: unknown) => boolean>} schema key -> validator
+ * @param {Record<string, unknown>} defaults
+ * @param {string} message fixed error message
+ * @returns a null-prototype object with the defaults and the given values
+ */
+export function readOptions(options, schema, defaults, message = 'invalid options') {
+  const out = Object.assign(Object.create(null), defaults)
+  if (options === undefined) return out
+  const given = ownFields(options)
+  if (!given) fail(message)
+  for (const key of Object.keys(given)) {
+    if (!Object.hasOwn(schema, key)) fail(message)
+    const value = given[key]
+    if (value === undefined) continue
+    if (!schema[key](value)) fail(message)
+    out[key] = value
+  }
+  return out
+}
+
+/** Validator factory for an integer option within [min, max]. */
+export const intWithin = (min, max) => value => isSafeInteger(value) && value >= min && value <= max
+
+/** Bounded context around [start, end) on one page, counted in code points. */
+export function contextAround(chars, start, end, max) {
+  const from = Math.max(0, start - max)
+  const to = Math.min(chars.length, end + max)
+  return {
+    prefix: chars.slice(from, start).join(''),
+    suffix: chars.slice(end, to).join(''),
+    prefixTruncated: from > 0,
+    suffixTruncated: to < chars.length,
+  }
+}

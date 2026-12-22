@@ -1,0 +1,336 @@
+// SA-06 optional PDF.js geometry adapter (entry point "open-source-anchor/pdf").
+// pdfjs-dist (Apache-2.0) is an optional peer dependency. This module never imports it statically: extractPdf()
+// works with any object shaped like a PDF.js PDFDocumentProxy, and loadPdfJs()/extractPdfBytes() import it on demand.
+//
+// Coordinate spaces:
+//   pdf         PDF user space in points, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
+//   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
+// The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
+import {resolve} from './index.js'
+import {
+  codePointLength, fail, intWithin, isObject, isRecord, isSafeInteger, isWellFormedString, keysWithin, ownFields,
+  readAnchor, readOptions, readSource,
+} from './internal/text.js'
+
+const LIMITS = Object.freeze({maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
+const DEFAULT_LIMITS = Object.freeze({maxPages: 1000, maxCharsPerPage: 1_000_000})
+const MAX_DOCUMENT_PAGES = 100000
+const ROTATIONS = Object.freeze([0, 90, 180, 270])
+const STATUSES = Object.freeze(['extracted', 'needsExtraction'])
+const REASONS = Object.freeze(['noText', 'limit', 'malformedText', 'error'])
+const DIRECTIONS = Object.freeze(['ltr', 'rtl', 'ttb'])
+const DEFAULT_ASCENT = 0.8
+const DEFAULT_DESCENT = -0.2
+// Largest PDF real number (ISO 32000-1, Annex C, Table C.1). A coordinate past it cannot come from a valid PDF, and
+// bounding every input coordinate by it keeps every sum, difference and ratio below finite (no Infinity or NaN).
+const MAX_COORDINATE = 3.403e38
+const IDENTITY_KEYS = new Set(['scope', 'id', 'version'])
+
+const finite = Number.isFinite
+const inRange = value => finite(value) && Math.abs(value) <= MAX_COORDINATE
+/** Round to `places` decimals. Past 2^53 a double has no fraction left, so the value is returned as is (no overflow). */
+const round = (value, places) => {
+  const scale = 10 ** places
+  const r = Math.abs(value * scale) < 2 ** 53 ? Math.round(value * scale) / scale : value
+  return Object.is(r, -0) ? 0 : r
+}
+
+/** Import the PDF.js legacy (Node-compatible) build. Throws 'pdfjs-dist is not installed' when it is absent. */
+export async function loadPdfJs() {
+  try {
+    return await import('pdfjs-dist/legacy/build/pdf.mjs')
+  } catch (error) {
+    if (error?.code === 'ERR_MODULE_NOT_FOUND' || error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED')
+      fail('pdfjs-dist is not installed')
+    fail('pdfjs-dist failed to load')
+  }
+}
+
+/**
+ * Open PDF bytes with PDF.js, extract every page, then release PDF.js resources. The caller's bytes are copied.
+ * Accepts any Uint8Array, including a Node.js Buffer (what fs.readFile returns).
+ */
+export async function extractPdfBytes(data, options) {
+  if (!(data instanceof Uint8Array) || data.byteLength === 0) fail('invalid PDF data')
+  const limits = readOptions(options, LIMITS, DEFAULT_LIMITS) // reject bad options before loading anything
+  // PDF.js may transfer (detach) the buffer it receives and refuses Buffer subclasses, so it always gets a private
+  // plain Uint8Array holding exactly the caller's view (Buffer#slice would share memory and stay a Buffer).
+  const copy = new Uint8Array(data.byteLength)
+  copy.set(data)
+  const pdfjs = await loadPdfJs()
+  let task
+  let document
+  try {
+    task = pdfjs.getDocument({data: copy, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
+      verbosity: 0})
+    document = await task.promise
+  } catch {
+    await release(task)
+    fail('invalid PDF') // malformed, encrypted or unsupported, thrown or rejected; PDF.js details are not forwarded
+  }
+  try {
+    // A document PDF.js opens with no pages is a malformed PDF here, not a malformed PDFDocumentProxy.
+    if (!isObject(document) || !isSafeInteger(document.numPages) || document.numPages < 1) fail('invalid PDF')
+    return await extractPdf(document, limits)
+  } finally {
+    await release(task)
+  }
+}
+
+/** Destroy a PDF.js loading task. A cleanup failure is not the caller's problem and its message is not forwarded. */
+async function release(task) {
+  try {
+    await task?.destroy()
+  } catch {
+    // ignored on purpose: the extraction result (or the fixed error) is already decided
+  }
+}
+
+function normalizeRotation(rotate) {
+  if (rotate === undefined || rotate === null) return 0
+  if (!isSafeInteger(rotate) || rotate % 90 !== 0) return null
+  return ((rotate % 360) + 360) % 360
+}
+
+function readView(view) {
+  const list = Array.isArray(view) ? Array.from(view) : []
+  if (list.length !== 4 || !list.every(inRange)) return null
+  const [x1, y1, x2, y2] = list
+  const box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => round(v, 4))
+  return box[2] > box[0] && box[3] > box[1] ? box : null
+}
+
+/**
+ * Snapshot of the fields the adapter reads from one PDF.js text item, its font metrics resolved from `styles`.
+ * Marked-content markers (no `str`) give null.
+ */
+function readItem(item, styles) {
+  if (!isObject(item)) return null
+  const {str, dir, hasEOL, transform, width, height, fontName} = item
+  if (typeof str !== 'string') return null
+  const style = isRecord(styles) && typeof fontName === 'string' && Object.hasOwn(styles, fontName) ? styles[fontName] : undefined
+  const {ascent, descent} = isObject(style) ? style : {}
+  return {str, dir, hasEOL, transform: Array.isArray(transform) ? Array.from(transform) : [], width, height, ascent, descent}
+}
+
+/**
+ * Text-direction quad [blX, blY, brX, brY, trX, trY, tlX, tlY] of one read text item, in PDF user space, or null
+ * when the item's numbers are not finite or the quad would leave the PDF number range.
+ */
+function quadOf({transform: t, width: w, height: h, ascent: rise, descent: fall}) {
+  if (t.length !== 6 || !t.every(finite)) return null
+  const [a, b, c, d, e, f] = t
+  const advance = Math.hypot(a, b)
+  const upLength = Math.hypot(c, d)
+  const dir = advance > 0 ? [a / advance, b / advance] : [1, 0]
+  const up = upLength > 0 ? [c / upLength, d / upLength] : [0, 1]
+  const width = finite(w) && w > 0 ? w : 0
+  const height = finite(h) && h > 0 ? h : upLength
+  const ascent = finite(rise) && rise > 0 ? rise : DEFAULT_ASCENT
+  const descent = finite(fall) && fall <= 0 ? fall : DEFAULT_DESCENT
+  const bottom = [e + up[0] * descent * height, f + up[1] * descent * height]
+  const top = [e + up[0] * ascent * height, f + up[1] * ascent * height]
+  const run = [dir[0] * width, dir[1] * width]
+  const quad = [bottom[0], bottom[1], bottom[0] + run[0], bottom[1] + run[1], top[0] + run[0], top[1] + run[1], top[0],
+    top[1]].map(v => round(v, 4))
+  return quad.every(inRange) ? quad : null
+}
+
+const gap = (page, label, reason, geometry = {rotation: null, view: null, size: null}) =>
+  ({page, label, ...geometry, status: 'needsExtraction', reason, text: '', spans: []})
+
+async function extractPage(pdfDocument, page, label, maxChars) {
+  let geometry
+  let list
+  let styles
+  try { // PDF.js-shaped data is read only inside try blocks, so anything it throws becomes an 'error' gap
+    const pdfPage = await pdfDocument.getPage(page)
+    const rotation = normalizeRotation(pdfPage?.rotate)
+    const view = readView(pdfPage?.view)
+    if (rotation === null || view === null) return gap(page, label, 'error')
+    const [w, h] = [round(view[2] - view[0], 4), round(view[3] - view[1], 4)]
+    geometry = {rotation, view, size: rotation % 180 ? {width: h, height: w} : {width: w, height: h}}
+    const content = await pdfPage.getTextContent({includeMarkedContent: false, disableNormalization: true})
+    const {items, styles: fonts} = isObject(content) ? content : {}
+    if (!Array.isArray(items)) return gap(page, label, 'error', geometry)
+    list = Array.from(items) // references only; each item is read lazily below, so a page over the limit stops early
+    styles = fonts
+  } catch {
+    return gap(page, label, 'error', geometry)
+  }
+  let text = ''
+  let length = 0
+  const spans = []
+  for (const raw of list) {
+    let item
+    try {
+      item = readItem(raw, styles)
+    } catch {
+      return gap(page, label, 'error', geometry)
+    }
+    if (!item) continue // marked-content markers carry no text
+    if (!item.str.isWellFormed()) return gap(page, label, 'malformedText', geometry)
+    const n = codePointLength(item.str)
+    if (n > 0) {
+      const quad = quadOf(item)
+      if (!quad) return gap(page, label, 'error', geometry)
+      spans.push({start: length, end: length + n, dir: DIRECTIONS.includes(item.dir) ? item.dir : 'ltr', quad})
+    }
+    text += item.str
+    length += n
+    if (item.hasEOL === true) {
+      text += '\n'
+      length++
+    }
+    if (length > maxChars) return gap(page, label, 'limit', geometry)
+  }
+  if (!text.trim()) return gap(page, label, 'noText', geometry) // scanned or blank: needs OCR, never "missing"
+  return {page, label, ...geometry, status: 'extracted', text, spans}
+}
+
+/**
+ * Build a deterministic extraction map from a PDF.js PDFDocumentProxy (or any object with the same shape).
+ * Pages without a usable text layer, over a limit or failing in PDF.js are listed in `needsExtraction`.
+ */
+export async function extractPdf(pdfDocument, options) {
+  const {maxPages, maxCharsPerPage} = readOptions(options, LIMITS, DEFAULT_LIMITS)
+  const pageCount = isObject(pdfDocument) ? pdfDocument.numPages : undefined
+  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof pdfDocument.getPage !== 'function') fail('invalid PDF document')
+  if (pageCount > MAX_DOCUMENT_PAGES) fail('page limit exceeded')
+  let labels = null
+  if (typeof pdfDocument.getPageLabels === 'function') {
+    try {
+      const found = await pdfDocument.getPageLabels()
+      const list = Array.isArray(found) ? Array.from(found) : [] // a copy; holes become undefined and fail the check
+      if (list.length === pageCount && list.every(isWellFormedString)) labels = list
+    } catch {
+      labels = null // labels are display hints only; addressing uses physical page numbers
+    }
+  }
+  const pages = []
+  for (let page = 1; page <= pageCount; page++) {
+    const label = labels ? labels[page - 1] : null
+    pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(pdfDocument, page, label, maxCharsPerPage))
+  }
+  return {pageCount, truncated: pageCount > maxPages, needsExtraction: pages.filter(p => p.status !== 'extracted')
+    .map(p => p.page), pages}
+}
+
+/**
+ * Validate an extraction and return a snapshot of its page-level fields, each read once. Spans stay unread here: only
+ * highlight() needs them, for one page. Throws 'invalid extraction'.
+ */
+function readExtraction(extraction) {
+  if (!isRecord(extraction)) fail('invalid extraction')
+  const {pageCount, truncated, pages: rawPages, needsExtraction: rawGaps} = extraction
+  const list = Array.isArray(rawPages) ? Array.from(rawPages) : null
+  const listed = Array.isArray(rawGaps) ? Array.from(rawGaps) : null
+  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || list?.length !== pageCount || !listed)
+    fail('invalid extraction')
+  const pages = list.map((p, i) => {
+    const {page, status, reason, rotation, view: rawView, text, spans} = isRecord(p) ? p : {}
+    const view = status === 'extracted' ? readView(rawView) : null
+    const ok = page === i + 1 && STATUSES.includes(status) && isWellFormedString(text) && Array.isArray(spans) &&
+      (status === 'extracted'
+        ? ROTATIONS.includes(rotation) && view !== null && text.trim().length > 0
+        : REASONS.includes(reason) && text === '' && spans.length === 0)
+    if (!ok) fail('invalid extraction')
+    return {page, status, rotation, view, text, spans}
+  })
+  const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
+  if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
+  return {pageCount, pages, needsExtraction: gaps}
+}
+
+/** Core Source from a read extraction and a plain {scope, id, version} identity. Throws 'invalid document'. */
+function sourceOf(pages, identity) {
+  const fields = ownFields(identity)
+  if (!fields || !keysWithin(fields, IDENTITY_KEYS)) fail('invalid document')
+  return readSource({scope: fields.scope, id: fields.id, version: fields.version, pages: pages.map(p => p.text)})
+}
+
+/** Core Source for an extraction. Pages that need extraction become '' so offsets keep their physical pages. */
+export function pdfSource(extraction, identity) {
+  return sourceOf(readExtraction(extraction).pages, identity)
+}
+
+/**
+ * Core resolve() over an extraction that refuses to conclude from missing text: when the outcome depends on a page
+ * without a text layer, the result is {status:'needsExtraction', pages}. 'ambiguous' stays ambiguous.
+ */
+export function resolvePdf(ref, extraction, identity) {
+  const {pages, needsExtraction: gaps} = readExtraction(extraction) // includes the needsExtraction list
+  const source = sourceOf(pages, identity)
+  const at = readAnchor(ref, source)
+  const result = resolve(at, source)
+  if (!gaps.length) return result
+  if (at.version === source.version) return gaps.includes(at.page) ? {status: 'needsExtraction', pages: [at.page]} : result
+  return result.status === 'ambiguous' ? result : {status: 'needsExtraction', pages: gaps}
+}
+
+function toViewport(x, y, [x1, y1, x2, y2], rotation) {
+  if (rotation === 90) return [y - y1, x - x1]
+  if (rotation === 180) return [x2 - x, y - y1]
+  if (rotation === 270) return [y2 - y, x2 - x]
+  return [x - x1, y2 - y]
+}
+
+/** Snapshot of one page's spans: ordered, inside the text, quads within the PDF number range. 'invalid extraction'. */
+function readSpans(spans, length) {
+  let previous = 0
+  return Array.from(spans, item => {
+    const {start, end, dir, quad: rawQuad} = isRecord(item) ? item : {}
+    const quad = Array.isArray(rawQuad) ? Array.from(rawQuad) : []
+    if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length ||
+      !DIRECTIONS.includes(dir) || quad.length !== 8 || !quad.every(inRange)) fail('invalid extraction')
+    previous = end
+    return {start, end, dir, quad}
+  })
+}
+
+/**
+ * Highlight boxes for a code point range on one physical page. Each text item the range touches gives one box.
+ * Inside an item, the advance is split evenly per code point (PDF.js reports no per-glyph widths).
+ * Every input coordinate is within the PDF number range, so every output number is finite.
+ */
+export function highlight(extraction, range) {
+  const {pageCount, pages} = readExtraction(extraction)
+  if (!isObject(range)) fail('invalid coordinates')
+  const {page, start, end} = range
+  if (![page, start, end].every(isSafeInteger) || page < 1 || page > pageCount || start < 0 || end <= start)
+    fail('invalid coordinates')
+  const map = pages[page - 1]
+  if (map.status !== 'extracted') return {status: 'needsExtraction', pages: [page]}
+  const length = codePointLength(map.text)
+  if (end > length) fail('invalid range')
+  const spans = readSpans(map.spans, length)
+  const {rotation, view} = map
+  const [width, height] = rotation % 180 ? [view[3] - view[1], view[2] - view[0]] : [view[2] - view[0], view[3] - view[1]]
+  const boxes = []
+  for (const span of spans) {
+    const s = Math.max(start, span.start)
+    const e = Math.min(end, span.end)
+    if (s >= e) continue
+    const n = span.end - span.start
+    let [f0, f1] = [(s - span.start) / n, (e - span.start) / n]
+    if (span.dir === 'rtl') [f0, f1] = [1 - f1, 1 - f0]
+    const [blx, bly, brx, bry, trx, try_, tlx, tly] = span.quad
+    const lerp = (p, q, t) => p + (q - p) * t
+    const corners = [[lerp(blx, brx, f0), lerp(bly, bry, f0)], [lerp(blx, brx, f1), lerp(bly, bry, f1)],
+      [lerp(tlx, trx, f1), lerp(tly, try_, f1)], [lerp(tlx, trx, f0), lerp(tly, try_, f0)]]
+    const xs = corners.map(c => c[0])
+    const ys = corners.map(c => c[1])
+    const pdf = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => round(v, 4))
+    const shown = corners.map(([x, y]) => toViewport(x, y, view, rotation))
+    const vx = shown.map(c => c[0])
+    const vy = shown.map(c => c[1])
+    const normalized = {
+      x: round(Math.min(...vx) / width, 6), y: round(Math.min(...vy) / height, 6),
+      width: round((Math.max(...vx) - Math.min(...vx)) / width, 6), height: round((Math.max(...vy) - Math.min(...vy)) / height, 6),
+    }
+    const inside = pdf[0] >= view[0] && pdf[1] >= view[1] && pdf[2] <= view[2] && pdf[3] <= view[3]
+    const apart = pdf[2] <= view[0] || pdf[0] >= view[2] || pdf[3] <= view[1] || pdf[1] >= view[3]
+    boxes.push({start: s, end: e, pdf, normalized, visibility: inside ? 'visible' : apart ? 'hidden' : 'partial'})
+  }
+  return {status: 'highlighted', page, rotation, size: {width: round(width, 4), height: round(height, 4)}, boxes}
+}

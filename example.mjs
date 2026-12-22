@@ -1,4 +1,46 @@
-import {anchor,resolve} from './index.js'
-const doc={scope:'demo',id:'report',version:'1',pages:['A 🌍 result']}
-const ref=anchor(doc,{page:1,start:2,end:3})
-console.log(resolve(ref,{...doc,version:'2',pages:['cover',...doc.pages]}))
+// Runnable consumer of every entry point. Synthetic data only. `node example.mjs`
+import {anchor, confirmRelocation, relocate, resolve} from './index.js'
+import {fromSpecificResource, pageResources, toSpecificResource} from './w3c.js'
+
+// SA-01..SA-04: a cover sheet moves the quote to page 2. Same output as the original example.
+const doc = {scope: 'demo', id: 'report', version: '1', pages: ['A 🌍 result']}
+const ref = anchor(doc, {page: 1, start: 2, end: 3})
+console.log(resolve(ref, {...doc, version: '2', pages: ['cover', ...doc.pages]}))
+
+// SA-05: W3C Web Annotation round trip of an astral emoji and a combining mark.
+const lab = {scope: 'demo', id: 'lab-notes', version: '1', pages: ['Note: 🧪 cafe\u0301 stable']}
+const quoteRef = anchor(lab, {page: 1, start: 6, end: 13})
+const resources = pageResources('https://example.org/lab-notes/v1.pdf', 1)
+const target = toSpecificResource(quoteRef, lab, {resources})
+console.log('SA-05 target', JSON.stringify(target))
+console.log('SA-05 utf-16 position', JSON.stringify(toSpecificResource(quoteRef, lab, {resources, unit: 'utf-16'}).selector[1]))
+console.log('SA-05 round trip', fromSpecificResource(JSON.parse(JSON.stringify(target)), lab, {resources}).status)
+
+// SA-07: two exact copies in a new revision are listed for review; a person confirms one explicitly.
+const v2 = {...doc, version: '2', pages: ['A 🌍 result', 'Appendix: A 🌍 result']}
+const review = relocate(ref, v2, {includeContext: true, maxContextChars: 4})
+console.log('SA-07 review', review.status, JSON.stringify(review.candidates.map(({page, start, end, prefix, suffix}) =>
+  ({page, start, end, prefix, suffix}))))
+const {anchor: moved} = confirmRelocation(ref, v2, review.candidates[1])
+console.log('SA-07 confirmed', JSON.stringify(moved), resolve(moved, v2).status)
+
+// SA-06: optional PDF.js adapter. Runs when pdfjs-dist is installed; otherwise reports that it is missing.
+const {extractPdfBytes, highlight, pdfSource, resolvePdf} = await import('./pdf.js')
+const {twoPagePdf} = await import('./fixtures/synthetic-pdf.js')
+try {
+  const identity = rotation => ({scope: 'demo', id: 'field-report', version: `rot-${rotation}`})
+  let pdfRef
+  for (const rotation of [0, 90, 180, 270]) {
+    const extraction = await extractPdfBytes(twoPagePdf({rotate: rotation}))
+    const text = extraction.pages[1].text
+    const start = text.indexOf('control sample', text.indexOf('control sample') + 1)
+    pdfRef ??= anchor(pdfSource(extraction, identity(rotation)), {page: 2, start, end: start + 14})
+    const {boxes} = highlight(extraction, pdfRef)
+    console.log(`SA-06 rotate ${rotation}`, JSON.stringify({pdf: boxes[0].pdf, normalized: boxes[0].normalized}))
+  }
+  const scanned = await extractPdfBytes(twoPagePdf({ocr: true}))
+  console.log('SA-06 OCR-only page', JSON.stringify(resolvePdf(pdfRef, scanned, identity('scan'))))
+} catch (error) {
+  if (error.message !== 'pdfjs-dist is not installed') throw error
+  console.log('SA-06 skipped: pdfjs-dist is not installed (optional peer dependency)')
+}

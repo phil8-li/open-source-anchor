@@ -14,7 +14,9 @@ node example.mjs
 npm pack
 ~~~
 
-Install the resulting tarball in a separate ESM project with npm install /absolute/path/to/open-source-anchor-0.1.0.tgz. Import using the package name. No npm registry availability is implied.
+`npm test` runs the PDF tests against the optional `pdfjs-dist` devDependency, so run `npm ci` first in a clone. The core needs no installation.
+
+Install the resulting tarball in a separate ESM project with npm install /absolute/path/to/open-source-anchor-0.2.0.tgz. Import using the package name. No npm registry availability is implied.
 
 ~~~js
 import {anchor,resolve} from 'open-source-anchor'
@@ -27,8 +29,62 @@ anchor(source, range) validates and captures a quote. resolve(anchor, source) ch
 
 Each page is a separate string. Physical pages start at 1. Offsets count Unicode code points, zero based, end exclusive. No normalization, OCR, grapheme conversion or cross-page match. Verification covers only that local text range. Search cost depends on the native substring implementation. Quotes may be sensitive. Never log them by default.
 
+## Entry points
 
+| Import | Requirement | Dependencies |
+| --- | --- | --- |
+| `open-source-anchor` | SA-01..SA-04 `anchor`, `resolve`; SA-07 `relocate`, `confirmRelocation` | none |
+| `open-source-anchor/w3c` | SA-05 W3C Web Annotation selectors | none |
+| `open-source-anchor/pdf` | SA-06 PDF.js geometry adapter | optional peer `pdfjs-dist` (Apache-2.0), loaded on demand |
+
+Every function validates its input and throws an `Error` with a fixed message (listed in the [declarations](index.d.ts)). Messages never contain source text, quotes or caller identifiers. No function changes its arguments. Each input field is read once, so a getter or proxy cannot change a value after validation. Objects checked against a key list (options, confirmation choices, W3C selectors, the PDF identity) must be plain: an object literal, parsed JSON or a null-prototype object; inherited keys are rejected. A `Source` or `Anchor` may still be a class instance, as in 0.1.0.
+
+## Reviewable relocation (SA-07)
+
+`relocate(anchor, source, options)` lists every exact occurrence of the quote in another revision for a person to review. It returns the same status as `resolve`, plus `candidates` with code point offsets and `truncated`. It never returns `verified` for another revision and has no score. Surrounding text appears only with `includeContext: true`, at most `maxContextChars` code points per side (default 32, max 1000). `maxCandidates` (default 10, max 1000) bounds the list.
+
+`confirmRelocation(anchor, source, candidate)` is the separate, explicit step. It re-checks document, revision, source anchor, exact text and any returned context, then returns `{status: 'confirmed', anchor}` in the reviewed revision. A candidate from an older review throws `revision mismatch`. Extra fields such as `score`, inherited fields, and a partial context (for example `prefixTruncated` without `prefix`) throw `invalid confirmation`: pass all four context fields or none.
+
+## W3C selectors (SA-05)
+
+~~~js
+import {anchor,relocate,confirmRelocation} from 'open-source-anchor'
+import {pageResources,toSpecificResource,fromSpecificResource} from 'open-source-anchor/w3c'
+const doc={scope:'demo',id:'notes',version:'1',pages:['Note: 🧪 cafe\u0301 stable']}
+const ref=anchor(doc,{page:1,start:6,end:13})
+const resources=pageResources('https://example.org/notes/v1.pdf',1)
+const target=toSpecificResource(ref,doc,{resources})
+console.log(JSON.stringify(target), fromSpecificResource(target,doc,{resources}).status)
+const v2={...doc,version:'2',pages:['Cover','Note: 🧪 cafe\u0301 stable']}
+const review=relocate(ref,v2)
+console.log(review.status, confirmRelocation(ref,v2,review.candidates[0]).anchor.page)
+~~~
+
+| Core | W3C Web Annotation Data Model |
+| --- | --- |
+| one physical page of one revision | one `SpecificResource`; `source` is that page's IRI from the caller's `resources` list |
+| `anchor.quote` | `TextQuoteSelector.exact` |
+| text before and after | `TextQuoteSelector.prefix` / `suffix`, only with `includeContext: true` |
+| `anchor.start`, `anchor.end` | `TextPositionSelector.start`, `end` |
+
+The W3C model counts Unicode code points, like the core, so the default `unit: 'code-point'` copies the numbers. `unit: 'utf-16'` converts to UTF-16 code units (JavaScript string indexes) for DOM-based tools; core offsets never change. Other units throw `invalid unit`. No Unicode normalization: `e\u0301` stays two code points. `fromSpecificResource` returns `anchored`, `conflict` (position and quote disagree, including a position past the page end or inside a surrogate pair in the declared unit), `missing` or `ambiguous`. A quote-only search runs once over prefix, exact and suffix together and stops at the second match. It throws for an unknown resource, a page mismatch, a selector that spans resources, `RangeSelector`, `refinedBy`, `state`, unknown keys (also on a described `source` object) or malformed selectors and metadata (`id`, `purpose`, `styleClass`, `@context`).
+
+## PDF geometry (SA-06)
+
+~~~javascript
+import {anchor} from 'open-source-anchor'
+import {readFile} from 'node:fs/promises'
+import {extractPdfBytes, pdfSource, resolvePdf, highlight} from 'open-source-anchor/pdf'
+const v1Bytes = await readFile('report-v1.pdf')          // any Uint8Array; a Node.js Buffer is copied
+const v1 = await extractPdfBytes(v1Bytes)                // needs: npm install pdfjs-dist
+const ref = anchor(pdfSource(v1, {scope: 'demo', id: 'report', version: '1'}), {page: 1, start: 0, end: 12})
+const v2 = await extractPdfBytes(await readFile('report-v2.pdf'))
+const result = resolvePdf(ref, v2, {scope: 'demo', id: 'report', version: '2'})
+if (result.status === 'candidate') console.log(highlight(v2, result.candidate).boxes)
+~~~
+
+Pages are physical PDF pages; labels are reported but never used for addressing. Each box has `pdf` (user-space points before `/Rotate`, identical at 0, 90, 180 and 270 degrees) and `normalized` (fractions of the displayed page after the CropBox and `/Rotate`, origin top-left), plus `visibility`. A page without a text layer (a scan) returns `needsExtraction`, never `missing`. `extractPdf(pdfDocument)` accepts an already loaded PDF.js document. PDF.js errors, thrown or rejected, become `invalid PDF`. A page box or text quad past the largest PDF number (3.403e38) becomes an `error` gap or throws `invalid extraction`, so no output number is `Infinity` or `NaN`.
 
 ## Start contributing
 
-Read [AGENTS.md](AGENTS.md), [handoff](docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md) and [roadmap](docs/ROADMAP.md). See the [API](index.d.ts). [MIT](LICENSE).
+Read [AGENTS.md](AGENTS.md), [handoff](docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md) (requirement-to-test matrix), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md) and [roadmap](docs/ROADMAP.md). See the API: [core](index.d.ts), [W3C](w3c.d.ts), [PDF](pdf.d.ts). [MIT](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md).

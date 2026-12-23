@@ -37,11 +37,18 @@ A confirmation with page 2 unread stays a valid local choice, and the next step 
 users. It passes the stored string (or `null`) to the synchronous `change` and writes the returned string, or nothing
 for `undefined`. On a server, use a transaction or a conditional write.
 
-Every write names the `revision` that the person looked at. If another write came first, the result is
+`confirm`, `reject`, `reopen`, `addOcr` and `discard` take the record that the person looked at, or its
+`{reviewId, revision}`. If the stored review is in another state, or the argument is missing, the result is
 `{status: 'conflict', record}` and nothing is written. The person reviews the returned record and decides again.
+`record` is `null` when the review was deleted; the page then offers to open the file again. Every new review has its own
+random `reviewId`, because a review that was deleted and started again begins at revision 1 once more.
+`discard` needs no argument for a record that cannot be read. `open` checks the file, the quotation and the version label
+before it writes, so nothing is stored that cannot be read back.
 
 The history only grows: `confirmed`, `rejected`, `reopened`, `invalidated`. When new text no longer supports a
 confirmation, the same write that stores the text also adds `invalidated`. Reopening the old file does not undo it.
+A rejection covers only the version and the text that were on screen. Another version, changed text, a removed page or
+text from OCR invalidates it in the same way. A file that was only rotated does not.
 The stored extraction, not the one in the tab, is what a confirmation is checked against.
 
 Page geometry is not part of the extraction fingerprint. If a page is only rotated, the decision stays valid. Always draw
@@ -60,6 +67,7 @@ from the geometry of the file you just opened; `open` replaces it and keeps save
 | `readerMissing` | `pdfjs-dist` is not installed | `installReader` |
 | `storedReviewUnreadable` | The saved record is not valid. It is not changed. | `discardStoredReview` |
 | `storageUnavailable` | The write failed | `retry` |
+| `invalidInput` | The extraction, the quotation or the document identity is not valid, or they belong to different documents. Nothing was stored. | `chooseAnotherFile` |
 | `sameVersion` | The quotation is from this version, so nothing moved. Use `verifyPdfAnchor` or `resolvePdf`. | `chooseAnotherFile` |
 
 The core function `extractPdfBytes` reports every one of the file problems as `invalid PDF`. It has no password option on
@@ -67,7 +75,9 @@ purpose: open the file with PDF.js and pass the document to `extractPdf`, as `op
 
 **Passwords.** The password is an argument of one call. `openPdf` passes it to PDF.js and destroys the task when it is
 done. It is not in the result, the record, an error or the console. The page clears the field before PDF.js answers, and
-the field has no `name`, so a form submission cannot put it in an address. JavaScript strings cannot be erased from
+also when a person chooses or opens another file or leaves the page without using what was typed. The password goes to the
+file that asked for it, even if the picker shows another one. The field has no `name`, so a form submission cannot put it
+in an address. JavaScript strings cannot be erased from
 memory; the promise is that no reference is kept, not that the memory is wiped. A browser can still offer to save what a
 person types into a password field; that is the person's choice and outside the page.
 
@@ -90,13 +100,18 @@ from painted pixels.
 
 - `advanceWidths`: every character width is known.
 - `approximate`: a width is unknown, the text came from OCR line boxes, or the page uses a font that is not embedded.
-  The page draws a dashed outline and says so in words.
+  The page draws a dashed outline and says so in words. A state loaded from another tab is approximate too, until this
+  tab opens the file and knows its fonts.
 
 See the [measured distance to the ink](BENCHMARKS.md#highlight-and-painted-ink).
 
 ## Limits
 
 - A page with a text layer can also contain a picture of text. PDF.js cannot see it, so the page still counts as read.
+- An embedded font can lack the table that maps its glyphs to characters. PDF.js then returns other characters and reports
+  nothing. A copy in such a font is not found, and the page still counts as read.
+- After a rejection the page offers only “Review again”. An unread page can be read after a match is confirmed, or by the
+  host with `addOcr`, not directly from the rejected state.
 - PDF.js repairs some damage without a report. Text lost in such a repair is not detected.
 - The example handles one quotation for each document and shows at most 10 matches; `moreCandidates` says when there are more.
 - Native Safari, Firefox and screen readers were not tested. See [verification](TESTING.md#browser-checks).

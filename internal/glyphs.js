@@ -3,12 +3,22 @@
 const SET_FONT = 37
 const SHOW_TEXT = 44
 const SPACING = [33, 34, 35] // setCharSpacing, setWordSpacing, setHScale
+const SET_GRAPHICS_STATE = 9 // the ExtGState operator, which can also set the font
+// The font belongs to the graphics state. A form XObject starts with a copy of the state and gives the old one back.
+const SAVE = [10, 74] // save, paintFormXObjectBegin
+const RESTORE = [11, 75] // restore, paintFormXObjectEnd
 
 /** PDF.js resolves a font it could not load to an error string. The string is only tested, never kept or forwarded. */
 function failedFont(page, id) {
   try {
     return page.commonObjs.has(id) && typeof page.commonObjs.get(id) === 'string'
   } catch { return false }
+}
+
+/** The font an operator selects, or undefined when it selects none. */
+function selectedFont(fn, args) {
+  if (fn === SET_FONT) return args[0]
+  return fn === SET_GRAPHICS_STATE ? args?.[0]?.find?.(entry => entry?.[0] === 'Font')?.[1]?.[0] : undefined
 }
 
 /**
@@ -18,13 +28,17 @@ function failedFont(page, id) {
  */
 export async function readOperators(page) {
   let runs = []
-  let brokenFont = false
+  let brokenFont = false // is the current font one that PDF.js could not load
+  const outer = []
   let lostText = false
   try {
     if (typeof page.getOperatorList !== 'function') return {runs: null, lostText}
     const {fnArray, argsArray} = await page.getOperatorList()
     for (let i = 0; i < fnArray.length; i++) {
-      if (fnArray[i] === SET_FONT) brokenFont ||= failedFont(page, argsArray[i][0])
+      if (SAVE.includes(fnArray[i])) outer.push(brokenFont)
+      if (RESTORE.includes(fnArray[i])) brokenFont = outer.pop() ?? brokenFont // PDF.js ignores a restore without a save
+      const font = selectedFont(fnArray[i], argsArray[i])
+      if (font !== undefined) brokenFont = failedFont(page, font)
       if (SPACING.includes(fnArray[i])) runs = null
       if (fnArray[i] !== SHOW_TEXT) continue
       const glyphs = argsArray[i][0]

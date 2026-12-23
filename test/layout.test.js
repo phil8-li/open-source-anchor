@@ -91,6 +91,52 @@ test('SA-15: an unused broken font and an empty string in a good font do not mak
   assert.equal(await run([[37, ['good', 10]], [44, [glyphs]], [37, ['broken', 10]], [44, [[-120]]]], fonts), true)
 })
 
+/** A real file with raw operators. F1 is a readable font, F4 one that PDF.js cannot load; G1 and G4 set them with `gs`. */
+function rawPdf(stream, form = '') {
+  const withStream = (dict, data) => `<< ${dict} /Length ${data.length} >>\nstream\n${data}\nendstream`
+  const resources = '/Resources << /Font << /F1 4 0 R /F4 5 0 R >> /ExtGState << /G1 << /Font [4 0 R 16] >> /G4 << /Font [5 0 R 16] >> >>'
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] ${resources} /XObject << /Fm 9 0 R >> >> /Contents 8 0 R >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>',
+    '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /DW 1000 /FontDescriptor 7 0 R >>',
+    '<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>',
+    withStream('', stream), withStream(`/Type /XObject /Subtype /Form /BBox [0 0 300 300] ${resources} >>`, form)]
+  let text = '%PDF-1.5\n'
+  const offsets = objects.map((body, i) => {
+    const at = text.length
+    text += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return at
+  })
+  const table = offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')
+  const size = objects.length + 1
+  return new TextEncoder().encode(`${text}xref\n0 ${size}\n0000000000 65535 f \n${table}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${text.length}\n%%EOF\n`)
+}
+
+test('SA-15: only text shown in the font that is current counts as lost, through q/Q, form XObjects and gs', async () => {
+  const good = 'BT /F1 16 Tf 40 220 Td (Hello) Tj ET', lost = 'BT 40 160 Td <6837672c> Tj ET', empty = 'BT () Tj [-120] TJ ET'
+  const cases = [
+    // Nothing is lost: the broken font was never current when a string was shown.
+    [`/F4 16 Tf ${good} ${empty}`, '', undefined],
+    [`${good} q /F4 16 Tf Q ${empty}`, '', undefined],
+    [`${good} /Fm Do ${empty}`, '/F4 16 Tf', undefined],
+    [`${good} /F4 16 Tf /G1 gs ${empty}`, '', undefined],
+    // The second line is on the page and PDF.js dropped it.
+    [`/F4 16 Tf q ${good} Q ${lost}`, '', true],
+    [`${good} /F4 16 Tf Q ${lost}`, '', true], // Q without q changes nothing
+    [`${good} /F4 16 Tf /Fm Do ${lost}`, '/F1 16 Tf', true],
+    [`${good} /F4 16 Tf /Fm Do`, lost, true],
+    [`${good} /G4 gs ${lost}`, '', true],
+  ]
+  for (const [stream, form, expected] of cases) {
+    const extraction = await extractPdfBytes(rawPdf(stream, form))
+    assert.equal(extraction.pages[0].text.trim(), 'Hello', stream)
+    assert.equal(extraction.pages[0].incompleteText, expected, stream)
+    const hello = anchor({...id, version: '1', pages: ['Hello']}, {page: 1, start: 0, end: 5})
+    assert.equal(relocatePdf(hello, extraction, id).uniquenessProven, !expected, stream)
+  }
+})
+
 test('SA-15: a vertical run is centered on its origin and uses the vertical advances', async () => {
   const text = '样本保持稳定'
   const extraction = await extractPdfBytes(layoutPdf({pages: [{runs: [{font: 'vertical', x: 200, y: 250, size: 20, text}]}]}))

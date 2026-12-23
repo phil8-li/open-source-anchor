@@ -38,15 +38,16 @@ node scripts/overlay-error.mjs --playwright "$work/browsers" --browsers chromium
 ```
 
 `review-check.mjs` drives both demo pages: keyboard only, focus after each action, live text, saved decisions after a
-reload, two tabs at once, password traces, recovery states, axe (WCAG 2.0 to 2.2 A and AA, and best practice) and 320 CSS
-pixels. `overlay-error.mjs` measures [highlights against painted ink](BENCHMARKS.md#highlight-and-painted-ink).
+reload, two tabs at once, a review deleted elsewhere, password traces and unused passwords, recovery states, axe (WCAG
+2.0 to 2.2 A and AA, and best practice) and 320 CSS pixels. `overlay-error.mjs` measures [highlights against painted
+ink](BENCHMARKS.md#highlight-and-painted-ink).
 
 Result on 2026-12-23, macOS arm64:
 
 | Browser | Result |
 | --- | --- |
-| Chromium 138.0.7204.15 | 13 of 13 checks, 24 states without an axe violation |
-| WebKit 18.5 (Playwright) | 13 of 13 checks, 24 states without an axe violation |
+| Chromium 138.0.7204.15 | 17 of 17 checks, 25 states without an axe violation |
+| WebKit 18.5 (Playwright) | 17 of 17 checks, 25 states without an axe violation |
 | Firefox 139 (Playwright) | **Not tested.** The browser did not start on this machine (macOS 27.2.1). |
 | Native Safari | **Not tested.** Playwright WebKit is not Safari. |
 | Screen readers and other assistive technology | **Not tested.** |
@@ -55,13 +56,19 @@ Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script doe
 
 ## Regression history
 
-The 0.3.0 suite has 88 tests; 0.4.0 has 111. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+The 0.3.0 suite has 88 tests; 0.4.0 has 117. For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 
 For 0.4.0, five of the first six tests in `test/layout.test.js` failed on 0.3.0: lost text counted as read, its fingerprint, the
 lost-text rule, the vertical origin and the table widths. One old assertion recorded the vertical defect and changed: see
 [migration](MIGRATION.md#from-030-to-040). Ten single-line mutations of the new safeguards were each caught by the suite.
+
+An independent review of the first 0.4.0 commit found six defects; a seventh and an eighth turned up while fixing them
+(a font set with `gs` was missed, and the password form showed in other recovery states). Each has a regression test
+that fails on that commit. The review also changed one assertion written for that commit, in `test/review-host.test.js`,
+*any interleaving of three tabs*: before, an `invalidated` entry had to follow a confirmation; now it may also follow a
+rejection. Calls in that file pass the record instead of its revision number.
 
 ## Playground by hand
 

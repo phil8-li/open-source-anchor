@@ -35,7 +35,7 @@ async function started(id = 'scan') {
 }
 async function confirmedOnPartial() {
   const context = await started()
-  const result = await context.review.confirm(context.record.revision, describeReview(context.record).candidates[0])
+  const result = await context.review.confirm(context.record, describeReview(context.record).candidates[0])
   assert.equal(result.status, 'saved')
   return {...context, record: result.record}
 }
@@ -68,7 +68,7 @@ test('SA-15 a decision survives JSON storage and a restart; occurrence and docum
 
 test('SA-15 OCR that adds a second copy reopens the choice, keeps the history and needs a new selection', async () => {
   const {review, record} = await confirmedOnPartial()
-  const read = await review.addOcr(record.revision, [simulatedOcr(2)])
+  const read = await review.addOcr(record, [simulatedOcr(2)])
   assert.equal(read.status, 'saved')
   assert.deepEqual(types(read.record), ['confirmed', 'invalidated'])
   const view = describeReview(read.record)
@@ -79,7 +79,7 @@ test('SA-15 OCR that adds a second copy reopens the choice, keeps the history an
   assert.equal(view.document.uniquenessProven, false)
   assert.equal(view.coveragePolicyMet, false)
   assert.deepEqual(view.nextAction, {kind: 'chooseMatch'})
-  const again = await review.confirm(read.record.revision, view.candidates[1])
+  const again = await review.confirm(read.record, view.candidates[1])
   assert.deepEqual(types(again.record), ['confirmed', 'invalidated', 'confirmed'])
   const done = describeReview(again.record)
   assert.equal(done.occurrence.anchor.page, 2)
@@ -117,12 +117,12 @@ test('SA-15 a stale tab cannot confirm, and a stale candidate fails even with th
   const {stored, review, record} = await started()
   const old = describeReview(record).candidates[0]
   const other = createReview(memoryStorage(stored), 'review')
-  const read = await other.addOcr(record.revision, [simulatedOcr(2)])
+  const read = await other.addOcr(record, [simulatedOcr(2)])
   const before = stored.get('review')
-  const late = await review.confirm(record.revision, old)
+  const late = await review.confirm(record, old)
   assert.equal(late.status, 'conflict')
   assert.deepEqual(late.record, read.record, 'the caller gets the current record to review')
-  const forced = await review.confirm(read.record.revision, old)
+  const forced = await review.confirm(read.record, old)
   assert.equal(forced.status, 'reviewAgain')
   assert.ok(forced.reasons.includes('extractionChanged'))
   assert.equal(stored.get('review'), before, 'nothing was written')
@@ -136,11 +136,11 @@ const slowStorage = (stored, wait) => {
 
 test('SA-15 two reviewers confirm at once: one decision is saved and the other must review again', async () => {
   const {stored, record} = await started()
-  const read = await createReview(memoryStorage(stored), 'review').addOcr(record.revision, [simulatedOcr(2)])
+  const read = await createReview(memoryStorage(stored), 'review').addOcr(record, [simulatedOcr(2)])
   const [first, second] = describeReview(read.record).candidates
   const tick = () => new Promise(done => setTimeout(done, 1))
   const tabs = [0, 1].map(() => createReview(slowStorage(stored, tick), 'review'))
-  const results = await Promise.all([tabs[0].confirm(read.record.revision, first), tabs[1].confirm(read.record.revision, second)])
+  const results = await Promise.all([tabs[0].confirm(read.record, first), tabs[1].confirm(read.record, second)])
   assert.deepEqual(results.map(result => result.status).sort(), ['conflict', 'saved'])
   const saved = results.find(result => result.status === 'saved').record
   assert.deepEqual(types(saved), ['confirmed'])
@@ -162,9 +162,9 @@ test('SA-15 property: any interleaving of three tabs keeps one ordered history a
       for (let step = 0; step < 5; step++) {
         if (!tab.seen || next.int(0, 3) === 0) tab.seen = (await tab.review.current()).record
         const view = describeReview(tab.seen)
-        const {revision} = tab.seen
-        const run = next.pick([() => tab.review.confirm(revision, next.pick(view.candidates)), () => tab.review.confirm(revision, next.pick(view.candidates)),
-          () => tab.review.addOcr(revision, [simulatedOcr(2)]), () => tab.review.reject(revision), () => tab.review.reopen(revision),
+        const {seen} = tab
+        const run = next.pick([() => tab.review.confirm(seen, next.pick(view.candidates)), () => tab.review.confirm(seen, next.pick(view.candidates)),
+          () => tab.review.addOcr(seen, [simulatedOcr(2)]), () => tab.review.reject(seen), () => tab.review.reopen(seen),
           () => tab.review.open(next.pick([scan, changed, removed]))])
         const result = await run()
         if (result.status === 'saved') saves++
@@ -178,7 +178,10 @@ test('SA-15 property: any interleaving of three tabs keeps one ordered history a
     assert.equal(record.revision, saves + 1, `seed ${seed}: each saved write adds one revision`)
     assert.deepEqual(record.history.map(entry => entry.sequence), record.history.map((_, i) => i + 1))
     record.history.forEach((entry, i) => {
-      if (entry.type === 'invalidated') assert.equal(record.history[i - 1].decision.anchor.decisionId, entry.decisionId)
+      if (entry.type !== 'invalidated') return
+      const before = record.history[i - 1]
+      assert.ok(['confirmed', 'rejected'].includes(before.type))
+      assert.equal(before.decision?.anchor.decisionId, entry.decisionId)
     })
     // The stored state is never an approval that its own extraction contradicts.
     if (record.history.at(-1)?.type === 'confirmed') assert.equal(describeReview(record).occurrence.status, 'confirmed', `seed ${seed}`)
@@ -188,7 +191,7 @@ test('SA-15 property: any interleaving of three tabs keeps one ordered history a
 
 test('SA-15 rotation changes the overlay, not the decision, and saved OCR text is kept', async () => {
   const {review, record} = await started('table-0')
-  const saved = await review.confirm(record.revision, describeReview(record).candidates[0])
+  const saved = await review.confirm(record, describeReview(record).candidates[0])
   const boxes = []
   for (const rotate of [0, 90, 180, 270]) {
     const {record: turned} = await review.open(await inputFor(`table-${rotate}`))
@@ -208,7 +211,7 @@ test('SA-15 rotation changes the overlay, not the decision, and saved OCR text i
     assert.ok(Math.abs(value - expected[i][k]) < 0.01, `rotation ${i * 90}`)))
 
   const scanned = await started('scan')
-  const read = await scanned.review.addOcr(scanned.record.revision, [simulatedOcr(2)])
+  const read = await scanned.review.addOcr(scanned.record, [simulatedOcr(2)])
   const input = await inputFor('scan')
   const turned = structuredClone(input.extraction)
   for (const page of turned.pages) Object.assign(page, {rotation: 90, size: {width: 300, height: 420}})
@@ -235,10 +238,10 @@ test('SA-15 vertical, fallback, unreadable-font and OCR text say how exact the h
   assert.deepEqual(view.document.incompletePages, [1])
   assert.equal(view.document.uniquenessProven, false)
   const decided = await started('incomplete')
-  const saved = await decided.review.confirm(decided.record.revision, view.candidates[0])
+  const saved = await decided.review.confirm(decided.record, view.candidates[0])
   assert.deepEqual(describeReview(saved.record).nextAction, {kind: 'readPage', page: 1})
   const scanned = await started('scan')
-  const read = await scanned.review.addOcr(scanned.record.revision, [simulatedOcr(2)])
+  const read = await scanned.review.addOcr(scanned.record, [simulatedOcr(2)])
   const candidates = describeReview(read.record).candidates
   assert.equal(describeHighlight(read.record.extraction, candidates[1]).position, 'approximate', 'OCR gives line boxes only')
 })
@@ -257,9 +260,9 @@ test('SA-15 a long list of matches says that more exist', async () => {
 
 test('SA-15 rejection and withdrawal are recorded and never move the reference', async () => {
   const {review, record} = await started()
-  const rejected = await review.reject(record.revision)
+  const rejected = await review.reject(record)
   assert.deepEqual(describeReview(rejected.record).nextAction, {kind: 'reopen'})
-  const reopened = await review.reopen(rejected.record.revision)
+  const reopened = await review.reopen(rejected.record)
   assert.equal(describeReview(reopened.record).occurrence.status, 'needsChoice')
   assert.deepEqual(types(reopened.record), ['rejected', 'reopened'])
   assert.deepEqual(reopened.record.reference, record.reference)
@@ -305,7 +308,7 @@ test('SA-15 a password lives for one call: not in results, storage, console outp
     const file = fileOf('encrypted')
     const review = createReview(memoryStorage(stored), 'review')
     const {record} = await review.open({document: file.document, reference: referenceFor(file), extraction: opened.extraction})
-    await review.confirm(record.revision, describeReview(record).candidates[0])
+    await review.confirm(record, describeReview(record).candidates[0])
   } finally { for (const [name, original] of originals) console[name] = original }
   assert.equal(failed.problem, 'passwordIncorrect')
   assert.equal(opened.status, 'ready')
@@ -337,4 +340,102 @@ test('SA-15 a stored record that cannot be read is reported, never replaced; sto
   const broken = createReview({update: async () => { throw Error('private path') }}, 'review')
   assert.deepEqual(await broken.open(input), {status: 'recovery', problem: 'storageUnavailable', nextAction: 'retry'})
   assert.deepEqual(await broken.discard(), {status: 'recovery', problem: 'storageUnavailable', nextAction: 'retry'})
+})
+
+test('SA-15 a rejection covers only the version and the text that were on screen', async () => {
+  const rejectedScan = async () => {
+    const {review, record} = await started()
+    return {review, record: (await review.reject(record)).record}
+  }
+  const scan = await inputFor('scan')
+  const cases = [
+    [async ({review}) => review.open(await inputFor('changed')), ['extractionChanged']],
+    [async ({review}) => review.open(await inputFor('removed')), ['truncatedPages', 'extractionChanged']],
+    [({review}) => review.open({...scan, document: {...scan.document, version: 'r3'}}), ['sourceRevisionChanged']],
+    [({review, record}) => review.addOcr(record, [simulatedOcr(2)]), ['extractionChanged', 'duplicateQuoteRevealed']],
+  ]
+  for (const [act, reasons] of cases) {
+    const context = await rejectedScan()
+    const next = await act(context)
+    assert.equal(next.status, 'saved')
+    assert.deepEqual(types(next.record), ['rejected', 'invalidated'])
+    const view = describeReview(next.record)
+    assert.deepEqual(view.occurrence, {status: 'reopened', reasons})
+    assert.deepEqual(view.nextAction, {kind: 'chooseMatch'})
+    // The old file does not bring the rejection back either.
+    assert.equal(describeReview((await context.review.open(scan)).record).occurrence.status, 'reopened')
+  }
+  // The same file again, or only turned: nothing new to judge, so the rejection stays.
+  const {review, record} = await rejectedScan()
+  assert.equal((await review.open(scan)).status, 'unchanged')
+  const extraction = structuredClone(scan.extraction)
+  for (const page of extraction.pages) Object.assign(page, {rotation: 90, size: {width: 300, height: 420}})
+  const turned = await review.open({...scan, extraction})
+  assert.equal(turned.record.revision, record.revision + 1)
+  assert.equal(describeReview(turned.record).occurrence.status, 'rejected')
+})
+
+test('SA-15 a tab that saw a deleted review cannot decide on the one started after it', async () => {
+  const {stored, review, record: seen} = await started('changed')
+  const other = createReview(memoryStorage(stored), 'review')
+  assert.deepEqual(await other.discard(seen), {status: 'discarded'})
+  for (const act of [() => review.reject(seen), () => review.confirm(seen, describeReview(seen).candidates[0])]) {
+    assert.deepEqual(await act(), {status: 'conflict', record: null}, 'deleted, not unreadable')
+  }
+  assert.equal(stored.size, 0)
+  const fresh = (await other.open(await inputFor('scan'))).record
+  assert.equal(fresh.revision, seen.revision, 'the numbers alone look the same')
+  const before = stored.get('review')
+  for (const act of [() => review.reject(seen), () => review.confirm(seen, describeReview(seen).candidates[0]),
+    () => review.reopen(seen), () => review.addOcr(seen, [simulatedOcr(2)]), () => review.discard(seen)]) {
+    assert.deepEqual(await act(), {status: 'conflict', record: fresh})
+  }
+  assert.equal(stored.get('review'), before)
+})
+
+test('SA-15 a decision that does not say what the person saw is a conflict, also on an empty store', async () => {
+  const {stored, review, record} = await started()
+  const {revision, reviewId} = record
+  const [candidate] = describeReview(record).candidates
+  for (const seen of [undefined, null, revision, {revision}, {reviewId}, {reviewId, revision: revision + 1}, {reviewId, revision: String(revision)}]) {
+    const empty = createReview(memoryStorage(), 'review')
+    for (const [target, current] of [[review, record], [empty, null]]) {
+      for (const act of [() => target.confirm(seen, candidate), () => target.reject(seen), () => target.reopen(seen), () => target.addOcr(seen, [simulatedOcr(2)])]) {
+        assert.deepEqual(await act(), {status: 'conflict', record: current})
+      }
+    }
+    assert.equal((await review.discard(seen)).status, 'conflict', 'a readable review is not deleted unseen')
+  }
+  assert.deepEqual(JSON.parse(stored.get('review')), record)
+  assert.equal((await review.reject({reviewId, revision})).status, 'saved', 'the two fields are enough')
+  const unidentified = JSON.parse(stored.get('review'))
+  delete unidentified.reviewId
+  const old = createReview(memoryStorage(new Map([['review', JSON.stringify(unidentified)]])), 'review')
+  assert.equal((await old.current()).problem, 'storedReviewUnreadable')
+})
+
+test('SA-15 input that the library refuses is never stored, on a new or an existing review', async () => {
+  const input = await inputFor('scan')
+  const forged = structuredClone(input.extraction)
+  forged.extractionId = 'text-v1:00000000000000000000000000000000'
+  const bad = [{...input, extraction: forged}, {...input, extraction: null}, {...input, reference: null},
+    {...input, reference: {...input.reference, quote: ''}}, {...input, document: {...input.document, id: 'another'}}, {...input, document: undefined}]
+  const refused = {status: 'recovery', problem: 'invalidInput', nextAction: 'chooseAnotherFile'}
+  for (const wrong of bad) {
+    const stored = new Map()
+    assert.deepEqual(await createReview(memoryStorage(stored), 'review').open(wrong), refused)
+    assert.equal(stored.size, 0)
+    const existing = await confirmedOnPartial()
+    const before = existing.stored.get('review')
+    assert.deepEqual(await existing.review.open(wrong), refused)
+    assert.equal(existing.stored.get('review'), before)
+  }
+})
+
+test('SA-15 a substitute font that is set through the graphics state is marked approximate too', async () => {
+  const page = {rotate: 0, view: [0, 0, 100, 100], commonObjs: {has: () => true, get: () => ({missingFile: true})},
+    getTextContent: async () => ({items: [{str: 'ok', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 10]}]}),
+    getOperatorList: async () => ({fnArray: [9, 9], argsArray: [[[['LW', 1]]], [[['Font', ['f1', 10]]]]]})}
+  const fake = {getDocument: () => ({promise: Promise.resolve({numPages: 1, getPage: async () => page}), destroy: async () => {}})}
+  assert.deepEqual((await openPdf({pdfjs: fake, bytes: new Uint8Array(1)})).substitutedFontPages, [1])
 })

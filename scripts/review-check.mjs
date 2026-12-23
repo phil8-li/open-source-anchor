@@ -75,6 +75,8 @@ async function run(name) {
       await page.screenshot({path: join(shots, `${name}-${state}.png`), fullPage: true})
       quiet = false
     }
+    // A class with its own display value can win over the hidden attribute.
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[hidden]')].filter(node => getComputedStyle(node).display !== 'none').map(node => node.id || node.tagName)), [], `hidden but shown: ${state}`)
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     assert.ok(wide <= 0, `${state} scrolls sideways by ${wide}px`)
     assert.deepEqual(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), [], `axe: ${state}`)
@@ -153,10 +155,14 @@ async function run(name) {
     const database = await new Promise(done => { const r = indexedDB.open('open-source-anchor-review', 1); r.onsuccess = () => done(r.result) })
     return new Promise(done => { const r = database.transaction('reviews').objectStore('reviews').get('example/test-record'); r.onsuccess = () => done(JSON.parse(r.result).history.map(e => e.type)) })
   })
+  /** Delete the open review and wait for the new one. The old status is cleared first, because it can have the same words. */
+  const deleteReview = async tab => {
+    await tab.evaluate(() => { document.getElementById('status').textContent = ''; document.getElementById('discard').click() })
+    await until(tab, () => document.getElementById('status').textContent.startsWith('File opened. Not decided yet.') && document.getElementById('open-file').getAttribute('aria-disabled') === 'false')
+  }
   const startOver = async tab => {
     await openFile(tab, 'scan')
-    await tab.evaluate(() => document.getElementById('discard').click())
-    await until(tab, () => document.getElementById('status').textContent.startsWith('File opened. Not decided yet.'))
+    await deleteReview(tab)
   }
   await check('review page: two tabs confirm at once, one wins and the other reviews again', async () => {
     await startOver(page)
@@ -226,6 +232,96 @@ async function run(name) {
       assert.ok(!traces.includes(secret), 'the password is in the page or in storage')
       assert.ok(!printed.some(line => line.includes(secret)), 'the password was printed')
     }
+  })
+  await check('review page: a password that was typed but not used is cleared, and goes only to the file that asked', async () => {
+    const UNUSED = 'sentinel-unused-41c8'
+    const type = async () => {
+      await page.fill('#password', UNUSED)
+      assert.equal(await page.inputValue('#password'), UNUSED)
+    }
+    const pick = async id => page.locator('#file').selectOption({index: await page.evaluate(async id => (await import('/demo/review/documents.js')).files.findIndex(f => f.id === id), id)})
+    for (const other of ['scan', 'damaged']) {
+      await openFile(page, 'encrypted')
+      await type()
+      // Set the choice without a change event, so only opening the other file can clear the field.
+      await page.evaluate(async id => { document.getElementById('file').selectedIndex = (await import('/demo/review/documents.js')).files.findIndex(f => f.id === id) }, other)
+      await page.click('#open-file')
+      assert.equal(await page.inputValue('#password'), '', `opening ${other} clears it at once`)
+      await until(page, () => document.getElementById('open-file').getAttribute('aria-disabled') === 'false')
+      assert.equal(await page.inputValue('#password'), '')
+    }
+    await openFile(page, 'encrypted')
+    await type()
+    await pick('scan')
+    assert.equal(await page.inputValue('#password'), '', 'choosing another file clears it')
+    await type()
+    await page.evaluate(() => dispatchEvent(new Event('pagehide')))
+    assert.equal(await page.inputValue('#password'), '', 'leaving the page clears it')
+    assert.equal(await page.textContent('#password-label'), 'Password for “Password-protected file”')
+    await page.fill('#password', encryptedPdfPassword)
+    await page.locator('#password').press('Enter') // the picker still shows the scan
+    await until(page, () => !document.getElementById('workspace').hidden && document.getElementById('open-file').getAttribute('aria-disabled') === 'false')
+    assert.equal(await page.textContent('#file-title'), 'Password-protected file')
+  })
+  await check('review page: a rejection does not cover text that was not on screen', async () => {
+    await startOver(page)
+    await page.click('#reject')
+    await until(page, () => document.querySelector('#occurrence dd').textContent === 'You rejected every match.')
+    await openFile(page, 'scan')
+    assert.equal((await view(page)).occurrence, 'You rejected every match.', 'the same file keeps the rejection')
+    await openFile(page, 'changed')
+    assert.deepEqual(await view(page), {occurrence: 'Your earlier choice no longer holds: the text of the file changed.',
+      document: '1 of 2 pages fully read. Page 2 has no text to search. Not proven to be the only match.', next: 'Go to matches', matches: 1})
+    assert.ok(await page.locator('#confirm').isVisible())
+  })
+  await check('review page: a review deleted elsewhere is reported as deleted, and an old tab cannot decide on the new one', async () => {
+    const deaf = {before: tab => tab.addInitScript(() => { BroadcastChannel.prototype.postMessage = () => {} })}
+    const other = await openPage('/demo/review/', deaf)
+    await startOver(page)
+    await page.locator('#candidate-0').check()
+    await other.evaluate(async () => {
+      const database = await new Promise(done => { const r = indexedDB.open('open-source-anchor-review', 1); r.onsuccess = () => done(r.result) })
+      await new Promise(done => { const t = database.transaction('reviews', 'readwrite'); t.objectStore('reviews').delete('example/test-record'); t.oncomplete = done })
+    })
+    await page.click('#confirm')
+    await page.waitForSelector('#recovery:not([hidden])')
+    assert.equal(await page.textContent('#recovery-title'), 'The saved review was deleted')
+    assert.equal(await focus(page), 'recovery-title')
+    await audit(page, 'review-deleted')
+    await tabTo(page, 'recover')
+    await page.keyboard.press('Enter')
+    await until(page, () => document.getElementById('status').textContent.startsWith('File opened. Not decided yet.'))
+    // The other tab deletes the review and starts again. Both reviews are at revision 1.
+    await openFile(other, 'scan')
+    await deleteReview(other)
+    for (const [button, text] of [['reject', 'Not saved. Another tab'], ['discard', 'Not deleted. Another tab']]) {
+      await page.evaluate(id => document.getElementById(id).click(), button)
+      for (const end = Date.now() + 10000; Date.now() < end && !(await status(page)).startsWith(text); await page.waitForTimeout(25));
+      assert.ok((await status(page)).startsWith(text), await status(page))
+      assert.equal(await focus(page), 'next')
+      assert.deepEqual(await historyOf(page), [])
+    }
+    await other.close()
+  })
+  await check('review page: a state loaded from another tab marks its highlights approximate until the file is drawn here', async () => {
+    await openFile(page, 'incomplete')
+    await deleteReview(page)
+    const other = await openPage('/demo/review/')
+    await openFile(other, 'incomplete')
+    await other.locator('#candidate-0').check()
+    await other.click('#confirm')
+    await until(other, () => document.getElementById('next').textContent === 'Read page 1 again')
+    await other.click('#next')
+    await until(other, () => document.querySelectorAll('.candidate').length === 2)
+    await until(page, () => document.getElementById('next').textContent === 'Load latest state')
+    // The second call comes while the first runs. It must not open or load twice.
+    await page.evaluate(() => { document.getElementById('next').click(); document.getElementById('discard').click() })
+    await until(page, () => document.getElementById('status').textContent.startsWith('Latest state loaded.'))
+    const classes = tab => tab.evaluate(() => [...document.querySelectorAll('#paper rect')].map(rect => rect.getAttribute('class')))
+    assert.deepEqual(await classes(other), ['approximate', 'approximate'])
+    assert.deepEqual(await classes(page), ['approximate', 'approximate'])
+    assert.equal((await view(page)).matches, 2, 'the delete that came at the same time did nothing')
+    await other.close()
   })
   await check('review page: damaged and unsupported files explain the way on and keep focus', async () => {
     for (const [id, title] of [['damaged', 'This file is damaged or is not a PDF'], ['unsupported', 'This file uses a feature that cannot be read here']]) {

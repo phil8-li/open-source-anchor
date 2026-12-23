@@ -14,8 +14,12 @@ once in a Chinese font that is not embedded, and 0.3.0 answers `uniquenessProven
 open `/demo/review/`; [the integration guide](INTEGRATION.md) explains each part.
 
 Review focus: `internal/glyphs.js` pairs text items with operators and detects lost text; `demo/review/host.js` holds the
-storage contract and must never keep a password.
+storage contract and must never keep a password. Every decision there names `{reviewId, revision}`; do not go back to the number alone.
 Also: `internal/coverage.js` handles serialization, `pdf.js` owns revalidation, `ocr.js` preserves
 uncertainty, `internal/glyphs.js` rejects unsupported alignment, and `internal/span.js` enforces continuity.
 The [roadmap](ROADMAP.md) tracks remaining checks. No release or production claims. Browser checks cover Chromium 138
 and WebKit 18.5 through Playwright only.
+
+Known limits of SA-15, not fixed: an embedded font without a character table gives wrong text that counts as read; the page has no
+direct way from a rejection to an unread page; geometry (spans) in a stored record is not validated until it is drawn. See
+[limits](INTEGRATION.md#limits).

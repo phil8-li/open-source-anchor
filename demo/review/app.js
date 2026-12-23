@@ -16,19 +16,21 @@ const PROBLEMS = {
   emptyFile: ['This file is empty', 'Choose another file.'],
   readerMissing: ['PDF.js is not installed', 'Run “npm install pdfjs-dist@6.5.438” in your project, restart the server and load this page again.'],
   storedReviewUnreadable: ['The saved review cannot be read', 'It was not changed. You can delete it and review this file from the start.'],
+  reviewDeleted: ['The saved review was deleted', 'Another tab deleted it, so your last action was not saved. Open the file again to start a new review.'],
   storageUnavailable: ['The review could not be saved', 'Your last action was not saved. Try again.'],
   sameVersion: ['The quotation already belongs to this version', 'There is nothing to review. Choose another version.'],
   wrongReview: ['The saved review is about another quotation', 'It was not changed. Choose another file.'],
+  invalidInput: ['This file and the quotation do not fit together', 'Nothing was saved. Choose another file.'],
   ocrRejected: ['The recognized text was not accepted', 'Nothing was saved. Try again.'],
 }
-const RECOVER = {chooseAnotherFile: 'Choose another file', discardStoredReview: 'Delete saved review', retry: 'Try again'}
+const RECOVER = {chooseAnotherFile: 'Choose another file', discardStoredReview: 'Delete saved review', openAgain: 'Open file again', retry: 'Try again'}
 const REASONS = {
   duplicateQuoteRevealed: 'another copy of the quotation was found', truncatedPages: 'the file has fewer pages than before',
   sourceRevisionChanged: 'the file has a new version', extractionChanged: 'the text of the file changed',
 }
 
 let pdfjs, storage, review
-let current // {file, record, view, canvases, substitutedFontPages, page}
+let current // {file} when the file did not open, else {file, record, view, canvases, substitutedFontPages, page}
 let selection = null
 let stale = false
 let busy = false
@@ -38,6 +40,14 @@ function say(text, state = 'done') {
   status.dataset.state = state
   status.textContent = text
 }
+/** One action at a time. While one runs, another does nothing. */
+async function once(work) {
+  if (busy) return
+  busy = true
+  try { await work() } finally { busy = false }
+}
+/** A typed password that was not used must not stay in the page. */
+const clearPassword = () => { byId('password').value = '' }
 function element(tag, className, text = '') {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -72,7 +82,7 @@ function nextStep({nextAction: {kind, page}, document: d, candidates, occurrence
     'Go to matches', () => byId('candidates').querySelector('input').focus()]
   if (kind === 'readPage' && d.incompletePages.includes(page)) return [`Read page ${page} again with the character maps for its font.`, `Read page ${page} again`, readWithMaps]
   if (kind === 'readPage') return [`Page ${page} is an image. Read it to check the whole document.`, `Read page ${page} with simulated OCR`, () => readPage(page)]
-  if (kind === 'reopen') return ['You can review the matches again.', 'Review again', () => decide(revision => review.reopen(revision), 'Review reopened.')]
+  if (kind === 'reopen') return ['You can review the matches again.', 'Review again', () => decide(seen => review.reopen(seen), 'Review reopened.')]
   if (kind === 'chooseAnotherFile') return ['Try another file or version.', 'Choose another file', () => byId('file').focus()]
   return [occurrence.anchor && d.multipleMatches ? 'No open step. The other copies stay listed below.' : 'No open step for this file.', null, null]
 }
@@ -157,10 +167,11 @@ function render() {
   byId('confirm').hidden = byId('reject').hidden = !deciding || !candidates.length
   byId('confirm').setAttribute('aria-disabled', 'true')
   byId('reopen').hidden = occurrence.status !== 'confirmed'
-  byId('record').textContent = JSON.stringify({revision: record.revision, document: record.document, history: record.history,
+  byId('record').textContent = JSON.stringify({reviewId: record.reviewId, revision: record.revision, document: record.document, history: record.history,
     pages: record.extraction.pages.map(({page, status, ocr, incompleteText}) => ({page, status, ocr: Boolean(ocr), incompleteText})),
     coverage: whole, coveragePolicyMet: view.coveragePolicyMet}, null, 2)
   showPage(Math.min(selection?.page ?? candidates[0]?.page ?? 1, record.extraction.pageCount))
+  clearPassword()
   byId('recovery').hidden = true
   byId('recovery-text').textContent = '' // it can name the sample password
   byId('workspace').hidden = false
@@ -179,7 +190,9 @@ function recover({problem, nextAction}, retry) {
   byId('recovery').hidden = false
   byId('recovery-title').textContent = title
   byId('recovery-text').textContent = text
+  clearPassword()
   byId('password-form').hidden = nextAction !== 'enterPassword'
+  byId('password-label').textContent = `Password for “${current.file.label}”` // the picker can already show another file
   const button = byId('recover')
   button.hidden = !RECOVER[nextAction]
   button.textContent = RECOVER[nextAction] ?? ''
@@ -200,9 +213,9 @@ async function renderPages(document) {
   return canvases
 }
 
-async function open(file, {password, maps = !withoutCharacterMaps.has(file.id)} = {}) {
-  if (busy) return
-  busy = true
+const open = (file, options) => once(() => openNow(file, options))
+async function openNow(file, {password, maps = !withoutCharacterMaps.has(file.id)} = {}) {
+  clearPassword()
   byId('open-file').setAttribute('aria-disabled', 'true')
   say('Opening the file…')
   let result
@@ -210,7 +223,10 @@ async function open(file, {password, maps = !withoutCharacterMaps.has(file.id)} 
     const scanned = file.document.id === 'test-record' ? drawScan(element('canvas')) : undefined
     const opened = await openPdf({pdfjs, bytes: file.bytes(scanned), password, assets: maps ? assets : {}, visit: renderPages})
     password = undefined
-    if (opened.status !== 'ready') return recover(opened, () => open(file))
+    if (opened.status !== 'ready') {
+      current = {file}
+      return recover(opened, () => open(file))
+    }
     review = createReview(storage, `${file.document.scope}/${file.document.id}`)
     result = await review.open({document: file.document, reference: referenceFor(file), extraction: opened.extraction})
     if (result.status === 'recovery') {
@@ -221,11 +237,10 @@ async function open(file, {password, maps = !withoutCharacterMaps.has(file.id)} 
     current = {file, record: result.record, canvases: opened.visited, substitutedFontPages: opened.substitutedFontPages}
     render()
     report('File opened.')
+    keepFocus()
   } finally {
-    busy = false
     byId('open-file').setAttribute('aria-disabled', 'false')
   }
-  keepFocus()
 }
 
 /** One announcement: what happened, both facts, and the next step. */
@@ -235,46 +250,54 @@ function report(done) {
   say(`${done} ${occurrence} ${describeDocument(view)[0]}`, state)
 }
 
-async function decide(action, done) {
-  if (busy) return
-  busy = true
-  try {
-    const result = await action(current.record.revision)
-    if (result.status === 'recovery') return recover(result, () => { render(); keepFocus() })
-    if (result.status === 'conflict') {
-      if (!result.record) return recover({problem: 'storedReviewUnreadable', nextAction: 'discardStoredReview'})
-      stale = true
-      render()
-      say('Not saved. Another tab changed this review first. Load the latest state, then decide again.', 'attention')
-      return byId('next').focus()
-    }
-    current.record = result.record
-    render()
-    report(result.status === 'reviewAgain' ? 'Not saved.' : done)
-    keepFocus()
-  } finally { busy = false }
+/** The stored review is not the one on screen. Nothing was written. */
+function showConflict({record}, done) {
+  if (!record) {
+    current = {file: current.file}
+    return recover({problem: 'reviewDeleted', nextAction: 'openAgain'}, () => open(current.file))
+  }
+  stale = true
+  render()
+  say(`${done} Another tab changed this review first. Load the latest state, then decide again.`, 'attention')
+  byId('next').focus()
 }
 
-async function loadLatest() {
+const decide = (action, done) => once(async () => {
+  const result = await action(current.record)
+  if (result.status === 'recovery') return recover(result, () => { render(); keepFocus() })
+  if (result.status === 'conflict') return showConflict(result, 'Not saved.')
+  current.record = result.record
+  render()
+  report(result.status === 'reviewAgain' ? 'Not saved.' : done)
+  keepFocus()
+})
+
+const loadLatest = () => once(async () => {
   const result = await review.current()
   if (result.status === 'recovery') return recover(result, loadLatest)
-  if (!result.record) return open(current.file)
-  // The other tab may have opened another copy of the file, so its pages may not be the ones drawn here.
+  if (!result.record) return openNow(current.file)
+  // The other tab may have opened another copy of the file. Its pages are not the ones drawn here, and this tab does not
+  // know which of its fonts are substitutes, so every highlight is approximate until the file is opened here.
   const drawn = ({openedExtractionId, extraction}) => JSON.stringify([openedExtractionId, extraction.pages.map(p => [p.rotation, p.view])])
-  if (drawn(result.record) !== drawn(current.record)) current.canvases = []
+  if (drawn(result.record) !== drawn(current.record)) {
+    current.canvases = []
+    current.substitutedFontPages = result.record.extraction.pages.map(({page}) => page)
+  }
   stale = false
   current.record = result.record
   render()
   report('Latest state loaded.')
   keepFocus()
-}
-const readPage = page => decide(revision => review.addOcr(revision, [simulatedOcr(page)]), `Page ${page} was read.`)
+})
+const readPage = page => decide(seen => review.addOcr(seen, [simulatedOcr(page)]), `Page ${page} was read.`)
 const readWithMaps = () => open(current.file, {maps: true})
-async function discard() {
-  const result = await review.discard()
+const discard = () => once(async () => {
+  const result = await review.discard(current.record)
   if (result.status === 'recovery') return recover(result, discard)
-  await open(current.file)
-}
+  // Without a record on screen the stored one could not be read. If it can be read now, another tab started again: show it.
+  if (result.status === 'conflict' && current.record) return showConflict(result, 'Not deleted.')
+  await openNow(current.file)
+})
 
 byId('next').addEventListener('click', () => nextStep(current.view)[2]?.())
 byId('confirm').addEventListener('click', () => {
@@ -283,10 +306,10 @@ byId('confirm').addEventListener('click', () => {
     return byId('candidates').querySelector('input').focus()
   }
   const chosen = selection
-  decide(revision => review.confirm(revision, chosen), 'Saved.')
+  decide(seen => review.confirm(seen, chosen), 'Saved.')
 })
-byId('reject').addEventListener('click', () => decide(revision => review.reject(revision), 'Saved.'))
-byId('reopen').addEventListener('click', () => decide(revision => review.reopen(revision), 'Review reopened.'))
+byId('reject').addEventListener('click', () => decide(seen => review.reject(seen), 'Saved.'))
+byId('reopen').addEventListener('click', () => decide(seen => review.reopen(seen), 'Review reopened.'))
 byId('discard').addEventListener('click', discard)
 byId('open').addEventListener('submit', event => {
   event.preventDefault()
@@ -294,12 +317,12 @@ byId('open').addEventListener('submit', event => {
 })
 byId('password-form').addEventListener('submit', event => {
   event.preventDefault()
-  const field = byId('password')
-  const file = files[byId('file').selectedIndex]
-  const attempt = open(file, {password: field.value})
-  field.value = '' // the field is empty before PDF.js answers
-  return attempt
+  // The file that asked for the password, not the one the picker shows now. Opening it clears the field first.
+  open(current.file, {password: byId('password').value})
+  clearPassword()
 })
+byId('file').addEventListener('change', clearPassword)
+addEventListener('pagehide', clearPassword) // a browser can keep the whole page for the Back button
 
 byId('file').append(...files.map(file => element('option', '', file.label)))
 try { pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') } catch { pdfjs = null }

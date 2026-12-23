@@ -52,7 +52,10 @@ export async function openPdf({pdfjs, bytes, password, assets = {}, visit}) {
 async function hasSubstitutedFont(page) {
   try {
     const {fnArray, argsArray} = await page.getOperatorList()
-    return fnArray.some((fn, i) => fn === 37 && page.commonObjs.get(argsArray[i][0])?.missingFile === true)
+    // PDF.js OPS: 37 is setFont; 9 is setGState, which can set a font too.
+    const fonts = fnArray.flatMap((fn, i) => fn === 37 ? [argsArray[i][0]]
+      : fn === 9 ? argsArray[i][0].filter(([key]) => key === 'Font').map(([, [id]]) => id) : [])
+    return fonts.some(id => page.commonObjs.get(id)?.missingFile === true)
   } catch { return true } // unknown counts as approximate
 }
 
@@ -60,10 +63,14 @@ async function hasSubstitutedFont(page) {
 function parse(stored) {
   if (stored === undefined || stored === null) return null
   const record = JSON.parse(stored)
-  if (record?.format !== FORMAT || !Number.isSafeInteger(record.revision) || !Array.isArray(record.history)) throw Error('unreadable')
+  if (record?.format !== FORMAT || !record.reviewId || typeof record.reviewId !== 'string' || !Number.isSafeInteger(record.revision) || !Array.isArray(record.history)) throw Error('unreadable')
   relocatePdf(record.reference, record.extraction, record.document) // checks the stored extraction and its fingerprint
   return record
 }
+
+/** True when `seen` is this review in this state. A deleted review that was started again has another reviewId. */
+const isCurrent = (seen, record) => record !== null && seen?.reviewId === record.reviewId && seen.revision === record.revision
+const newReviewId = () => crypto.getRandomValues(new Uint32Array(4)).join('-') // randomUUID needs a secure context
 
 /** Append to the history. Nothing is edited or removed, so an old approval cannot come back. */
 const append = (record, entry) => ({...record, revision: record.revision + 1,
@@ -76,7 +83,19 @@ const keepOcr = (stored, opened) => ({...opened, extractionId: stored.extraction
     return old.ocr ? {...old, label: page.label, rotation: page.rotation, view: page.view, userUnit: page.userUnit, size: page.size} : page
   })})
 
-/** Give a record another extraction. A confirmation that no longer holds is invalidated in the same write. */
+/** Why a rejection made on `before` says nothing about `after`. Empty when the version and the text are the same. */
+function rejectionChanges(before, after) {
+  const multiple = ({reference, extraction, document}) => relocatePdf(reference, extraction, document).multipleMatches
+  const reasons = []
+  if (before.document.version !== after.document.version) reasons.push('sourceRevisionChanged')
+  if (before.extraction.extractionId === after.extraction.extractionId) return reasons
+  if (after.extraction.pageCount < before.extraction.pageCount) reasons.push('truncatedPages')
+  reasons.push('extractionChanged')
+  if (multiple(after) && !multiple(before)) reasons.push('duplicateQuoteRevealed')
+  return reasons
+}
+
+/** Give a record another extraction. A decision that no longer holds is invalidated in the same write. */
 function withExtraction(record, changes) {
   const next = {...record, ...changes}
   const last = record.history.at(-1)
@@ -86,17 +105,24 @@ function withExtraction(record, changes) {
       return append(next, {type: 'invalidated', decisionId: last.decision.anchor.decisionId, reasons: check.reasons})
     }
   }
+  if (last?.type === 'rejected') { // the person rejected the matches that were listed, not text that nobody has seen
+    const reasons = rejectionChanges(record, next)
+    if (reasons.length) return append(next, {type: 'invalidated', reasons})
+  }
   return {...next, revision: record.revision + 1}
 }
 
 /**
  * One review of one quotation, on storage the host supplies. `storage.update(key, change)` must be atomic across every
  * tab and user: it calls the synchronous `change(text)` with the stored string (or null) and writes the returned string,
- * or writes nothing for undefined. Every write names the revision the person looked at. If another write came first the
- * result is {status: 'conflict', record}, nothing is written, and the person reviews the current record.
+ * or writes nothing for undefined.
+ *
+ * Every decision takes `seen`: the record the person looked at, or its {reviewId, revision}. If the stored review is not
+ * in that state, or `seen` is missing, the result is {status: 'conflict', record}, nothing is written, and the person
+ * reviews the current record. `record` is null when the review was deleted.
  */
 export function createReview(storage, key) {
-  async function change(expected, edit) {
+  async function change(edit) {
     let result
     try {
       await storage.update(key, stored => {
@@ -105,26 +131,24 @@ export function createReview(storage, key) {
           result = recovery('storedReviewUnreadable', 'discardStoredReview')
           return undefined
         }
-        if (expected !== undefined && record?.revision !== expected) {
-          result = {status: 'conflict', record}
-          return undefined
-        }
         result = edit(record)
         return result.status === 'saved' ? JSON.stringify(result.record) : undefined
       })
     } catch { return recovery('storageUnavailable', 'retry') }
     return result
   }
+  const decide = (seen, edit) => change(record => isCurrent(seen, record) ? edit(record) : {status: 'conflict', record})
   const saved = record => ({status: 'saved', record})
 
   return {
     /** Start or resume. Reopening the same bytes keeps saved OCR; other text or another version replaces it. */
     async open({document, reference, extraction}) {
+      try { relocatePdf(reference, extraction, document) } catch { return recovery('invalidInput', 'chooseAnotherFile') }
       // A quotation from this same version is checked with verifyPdfAnchor or resolvePdf; there is nothing to relocate.
       if (reference.version === document.version) return recovery('sameVersion', 'chooseAnotherFile')
-      return change(undefined, record => {
+      return change(record => {
         if (!record) {
-          return saved({format: FORMAT, revision: 1, document, reference, openedExtractionId: extraction.extractionId, extraction, history: []})
+          return saved({format: FORMAT, reviewId: newReviewId(), revision: 1, document, reference, openedExtractionId: extraction.extractionId, extraction, history: []})
         }
         if (record.document.scope !== document.scope || record.document.id !== document.id ||
           JSON.stringify(record.reference) !== JSON.stringify(reference)) return recovery('wrongReview', 'chooseAnotherFile')
@@ -137,28 +161,35 @@ export function createReview(storage, key) {
       })
     },
     /** Read the record again without changing it. */
-    current: () => change(undefined, record => ({status: 'unchanged', record})),
+    current: () => change(record => ({status: 'unchanged', record})),
     /** Add recognized text for pages without a complete text layer. The host is responsible for its quality. */
-    addOcr: (expected, results) => change(expected, record => {
+    addOcr: (seen, results) => decide(seen, record => {
       try {
         return saved(withExtraction(record, {extraction: applyOcrResults(record.extraction, results)}))
       } catch { return recovery('ocrRejected', 'retry') }
     }),
     /** Call only when a person chose this candidate. The check runs against the stored extraction, not the caller's. */
-    confirm: (expected, candidate) => change(expected, record => {
+    confirm: (seen, candidate) => decide(seen, record => {
       const decision = confirmPdfRelocation(record.reference, record.extraction, record.document, candidate, {humanSelected: true})
       if (decision.status !== 'confirmed') return {status: 'reviewAgain', reasons: decision.reasons, record}
       return saved(append(record, {type: 'confirmed', decision}))
     }),
-    reject: expected => change(expected, record => saved(append(record, {type: 'rejected'}))),
+    reject: seen => decide(seen, record => saved(append(record, {type: 'rejected'}))),
     /** Withdraw the last decision so a person can choose again. */
-    reopen: expected => change(expected, record => saved(append(record, {type: 'reopened'}))),
-    /** The only way to drop a record that cannot be read. The person asks for it. */
-    async discard() {
+    reopen: seen => decide(seen, record => saved(append(record, {type: 'reopened'}))),
+    /** Delete the review because the person asked for it. Only a record that cannot be read needs no `seen`. */
+    async discard(seen) {
+      let result = {status: 'discarded'}
       try {
-        await storage.update(key, () => null)
-        return {status: 'discarded'}
+        await storage.update(key, stored => {
+          let record = null
+          try { record = parse(stored) } catch { /* nobody can review this record, so there is nothing to protect */ }
+          if (!record || isCurrent(seen, record)) return null
+          result = {status: 'conflict', record}
+          return undefined
+        })
       } catch { return recovery('storageUnavailable', 'retry') }
+      return result
     },
   }
 }
@@ -192,7 +223,7 @@ export function describeReview(record) {
   else if (occurrence.status !== 'rejected' && unread.length) nextAction = {kind: 'readPage', page: unread[0]}
   else if (occurrence.status === 'rejected') nextAction = {kind: 'reopen'}
   else if (occurrence.status !== 'confirmed') nextAction = {kind: 'chooseAnotherFile'}
-  return {revision: record.revision, occurrence, document: whole, candidates, moreCandidates: Boolean(review.truncated), nextAction,
+  return {reviewId: record.reviewId, revision: record.revision, occurrence, document: whole, candidates, moreCandidates: Boolean(review.truncated), nextAction,
     coveragePolicyMet: occurrence.status === 'confirmed' && review.coverage === 'complete'}
 }
 

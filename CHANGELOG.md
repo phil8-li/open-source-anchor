@@ -5,6 +5,12 @@
 - SA-15: reference integration in `demo/review/` on the public entry points, with an [integration guide](docs/INTEGRATION.md).
 - Fixed: a page with text in a font PDF.js could not load was reported as completely read, so a match could be called
   unique while a second copy was visible. Such a page now has `incompleteText: true` and counts as uncertain.
+- The lost-text check follows the font through `q`/`Q`, form XObjects and `gs`. An unused font that failed to load does not
+  make a page incomplete, and a font set with `gs` is not missed.
+- Reference integration, after review: a typed password is cleared when it is not used and goes only to the file that asked;
+  a rejection does not cover text or a version that was not on screen; decisions name `{reviewId, revision}`, so a tab that
+  saw a deleted review cannot decide on the next one; `open` refuses invalid input before it writes; a state loaded from
+  another tab is marked approximate; the password form no longer shows in other recovery states.
 - Fixed: highlights on vertical text were shifted sideways by 0.3 to 0.45 of the font size with the tested font metrics.
 - Changed: table cells, columns and vertical runs use the font's widths instead of the approximate uniform split.
 - Changed: `applyOcrResults` accepts a transcript for a page with `incompleteText`.

@@ -59,13 +59,16 @@ whole document separate. Identity, storage, permissions and OCR quality stay wit
 | --- | --- | --- |
 | Save and reload | The JSON record gives the same decision after a restart and a page reload. | `test/review-host.test.js`, `scripts/review-check.mjs` |
 | Changed extraction or removed page, same label | The choice is reopened with a reason. Opening the old file does not revive it. | same |
-| Stale and concurrent confirmation | One write wins. The other gets `conflict`, writes nothing and must review again. | same, including 150 seeded interleavings of three tabs |
+| Stale and concurrent confirmation | One write wins. The other gets `conflict`, writes nothing and must review again. A write that does not say what the person saw is a conflict too. | same, including 150 seeded interleavings of three tabs |
+| Review deleted in another tab | An old tab gets `conflict`, also when a new review started at the same revision number. The page says the review was deleted. | same |
+| Rejection, then new text or a new version | The rejection is invalidated with a reason, and the matches are open for review. The same or a rotated file keeps it. | same |
+| Invalid extraction, quotation or identity | Refused before anything is written. | `test/review-host.test.js` |
 | OCR adds a duplicate | The local choice on partial coverage is kept until page 2 is read, then reopened. Both copies are listed. | same |
 | Rotation | At 0, 90, 180 and 270 degrees the decision stays and the overlay follows the page. | same, `test/layout.test.js` |
 | Mixed Chinese and English table, vertical text, fallback fonts | Boxes follow the declared widths. Substitute fonts, OCR boxes and unknown widths are marked approximate. | `test/layout.test.js`, [ink measurement](BENCHMARKS.md#highlight-and-painted-ink) |
-| Text that cannot be read | A font PDF.js cannot load makes the page uncertain. Uniqueness is not proven. | `test/layout.test.js` |
+| Text that cannot be read | A font PDF.js cannot load makes the page uncertain. Uniqueness is not proven. The check follows the current font through `q`/`Q`, form XObjects and `gs`; an unused font does not count. | `test/layout.test.js` |
 | Encrypted, unsupported, damaged and empty files | A recovery state with one next action and no renderer message. | `test/review-host.test.js`, `scripts/review-check.mjs` |
-| Password | Not in results, storage, console, page or address after the call. PDF.js is released. | same |
+| Password | Not in results, storage, console, page or address after the call. PDF.js is released. Text typed but not used is cleared, and a password goes only to the file that asked. | same |
 | Keyboard | The next step is a button. Focus moves to a visible control after every action. | `scripts/review-check.mjs` |
 
 ## Ambiguous cases written before coding
@@ -85,10 +88,11 @@ whole document separate. Identity, storage, permissions and OCR quality stay wit
 | SA-15 | A page has readable text and also text in a font PDF.js could not load. | The page stays `extracted` so the readable text can be cited, and it is uncertain so nothing is called unique. A gap would hide readable text; `complete` would be false. |
 | SA-15 | The file was only rotated and the label did not change. | The decision stays valid because the text is the same. The stored geometry is replaced. |
 | SA-15 | Two tabs confirm the same candidate at the same moment. | One is saved. The other is still a conflict: that person did not see the saved state. |
+| SA-15 | A person rejected every match while page 2 was unread, and OCR then reads page 2. | The rejection is invalidated. Nobody has judged the text of page 2. |
 
 ## Requirement-to-test matrix
 
-`npm test` runs 111 tests in 12 files. All pass on Node.js 22.12.0, 22.23.5, 24.22.3 and 26.8.2 (macOS arm64). For 0.3.0, CI passed on
+`npm test` runs 117 tests in 12 files. All pass on Node.js 22.12.0, 22.23.5, 24.22.3 and 26.8.2 (macOS arm64). For 0.3.0, CI passed on
 ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same steps for 0.4.0 and runs when the branch is pushed.
 
 | ID | Status | Tests (file: test names) |
@@ -105,7 +109,7 @@ ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same ste
 | SA-10 | Pass | test/ocr.test.js (4) |
 | SA-11 | Pass | test/span.test.js (3) |
 | SA-14 | Pass, in a browser | `scripts/review-check.mjs`: *playground*, *playground-svg* |
-| SA-15 | Pass | test/review-host.test.js (15), test/layout.test.js (8). In a browser: `scripts/review-check.mjs`, `scripts/overlay-error.mjs` |
+| SA-15 | Pass | test/review-host.test.js (20), test/layout.test.js (9). In a browser: `scripts/review-check.mjs`, `scripts/overlay-error.mjs` |
 | Packaging | Pass | test/package.test.js (4): *every export has a JavaScript file and a declaration file, and both are packed*, *the lockfile resolves only from the public npm registry*, *packed sources and docs contain no absolute local paths or file URLs*, *README install command names the current packed version* |
 
 Independent oracles: SA-01/SA-03 and SA-07 compare against brute-force matching on code point arrays; SA-05 against native UTF-16 string slicing and, for quote-only import with context, a brute-force code point search; SA-06 against PDF.js's own `PageViewport.convertToViewportPoint` and a hand-derived rotation formula.

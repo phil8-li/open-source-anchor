@@ -10,6 +10,7 @@ import {applyOcrResults} from '../ocr.js'
 import {overlayRects, renderPdfPage} from '../viewer.js'
 import {cjkFont} from '../fixtures/cjk-font.js'
 import {layoutPdf} from '../fixtures/layout-pdf.js'
+import {rng} from './helpers.js'
 
 const id = {scope: 'lab', id: 'bilingual', version: '2'}
 const human = {humanSelected: true}
@@ -91,17 +92,17 @@ test('SA-15: an unused broken font and an empty string in a good font do not mak
   assert.equal(await run([[37, ['good', 10]], [44, [glyphs]], [37, ['broken', 10]], [44, [[-120]]]], fonts), true)
 })
 
-/** A real file with raw operators. F1 is a readable font, F4 one that PDF.js cannot load; G1 and G4 set them with `gs`. */
-function rawPdf(stream, form = '') {
+/** A real file with raw operators. F1 is a readable font, F4 one that PDF.js cannot load; G1 and G4 set them with `gs`; X1 and X2 are the two forms. */
+function rawPdf(stream, x1 = '', x2 = '') {
   const withStream = (dict, data) => `<< ${dict} /Length ${data.length} >>\nstream\n${data}\nendstream`
-  const resources = '/Resources << /Font << /F1 4 0 R /F4 5 0 R >> /ExtGState << /G1 << /Font [4 0 R 16] >> /G4 << /Font [5 0 R 16] >> >>'
+  const resources = '/Resources << /Font << /F1 4 0 R /F4 5 0 R >> /ExtGState << /G1 << /Font [4 0 R 16] >> /G4 << /Font [5 0 R 16] >> >> /XObject << /X1 9 0 R /X2 10 0 R >> >>'
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] ${resources} /XObject << /Fm 9 0 R >> >> /Contents 8 0 R >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] ${resources} /Contents 8 0 R >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     '<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>',
     '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /DW 1000 /FontDescriptor 7 0 R >>',
     '<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>',
-    withStream('', stream), withStream(`/Type /XObject /Subtype /Form /BBox [0 0 300 300] ${resources} >>`, form)]
+    withStream('', stream), ...[x1, x2].map(form => withStream(`/Type /XObject /Subtype /Form /BBox [0 0 300 300] ${resources}`, form))]
   let text = '%PDF-1.5\n'
   const offsets = objects.map((body, i) => {
     const at = text.length
@@ -119,22 +120,77 @@ test('SA-15: only text shown in the font that is current counts as lost, through
     // Nothing is lost: the broken font was never current when a string was shown.
     [`/F4 16 Tf ${good} ${empty}`, '', undefined],
     [`${good} q /F4 16 Tf Q ${empty}`, '', undefined],
-    [`${good} /Fm Do ${empty}`, '/F4 16 Tf', undefined],
+    [`${good} /X1 Do ${empty}`, '/F4 16 Tf', undefined],
     [`${good} /F4 16 Tf /G1 gs ${empty}`, '', undefined],
     // The second line is on the page and PDF.js dropped it.
     [`/F4 16 Tf q ${good} Q ${lost}`, '', true],
     [`${good} /F4 16 Tf Q ${lost}`, '', true], // Q without q changes nothing
-    [`${good} /F4 16 Tf /Fm Do ${lost}`, '/F1 16 Tf', true],
-    [`${good} /F4 16 Tf /Fm Do`, lost, true],
+    [`${good} /F4 16 Tf /X1 Do ${lost}`, '/F1 16 Tf', true],
+    [`${good} /F4 16 Tf /X1 Do`, lost, true],
     [`${good} /G4 gs ${lost}`, '', true],
   ]
-  for (const [stream, form, expected] of cases) {
-    const extraction = await extractPdfBytes(rawPdf(stream, form))
+  cases.push(
+    // A form has its own q/Q stack: Q inside it does not give back a font that the page saved.
+    [`q ${good} q /F4 16 Tf /X1 Do ${lost} Q Q`, 'Q', true],
+    [`q ${good} q /F4 16 Tf /X1 Do ${lost} Q Q`, '/F1 16 Tf Q Q Q', true],
+    [`q /F4 16 Tf q ${good} /X1 Do ${empty} Q Q`, 'Q', undefined],
+    [`q ${good} /F4 16 Tf /X1 Do Q ${empty}`, 'q q', undefined], // PDF.js closes what the form left open
+    [`q ${good} q /F4 16 Tf /X1 Do ${lost} Q Q`, 'q /F1 16 Tf /X2 Do Q Q', true, 'Q'],
+    // PDF.js starts a form that calls itself and never ends it. The current font is then unknown, so nothing is proven.
+    [`${good} /F4 16 Tf /X1 Do ${lost}`, '/F1 16 Tf /X1 Do', true],
+    [`${good} /X1 Do ${empty}`, '/X1 Do', undefined], // no broken font at all
+  )
+  for (const [stream, form, expected, inner] of cases) {
+    const extraction = await extractPdfBytes(rawPdf(stream, form, inner))
     assert.equal(extraction.pages[0].text.trim(), 'Hello', stream)
     assert.equal(extraction.pages[0].incompleteText, expected, stream)
     const hello = anchor({...id, version: '1', pages: ['Hello']}, {page: 1, start: 0, end: 5})
     assert.equal(relocatePdf(hello, extraction, id).uniquenessProven, !expected, stream)
   }
+})
+
+test('SA-15: a second copy after a form with an extra Q is not missed; the character maps show it is there', async () => {
+  // The copy on line 2 is in the font PDF.js cannot load. Helvetica cannot show Chinese, so the quotation is Latin.
+  const file = rawPdf('q BT /F1 16 Tf 40 220 Td (Hello) Tj ET q /F4 16 Tf /X1 Do BT 40 120 Td <00480065006c006c006f> Tj ET Q Q', 'Q')
+  const hello = anchor({...id, version: '1', pages: ['Hello']}, {page: 1, start: 0, end: 5})
+  const blind = relocatePdf(hello, await extractPdfBytes(file), id)
+  assert.deepEqual([blind.status, blind.coverage, blind.uniquenessProven], ['candidate', 'partial', false])
+  const read = relocatePdf(hello, await opened(file, assets, extractPdf), id)
+  assert.deepEqual([read.status, read.multipleMatches], ['ambiguous', true])
+})
+
+test('SA-15: text lost after a form that PDF.js refuses to draw is reported', async () => {
+  // The /OC entry is not valid, so PDF.js skips the form and leaves its own font state one step behind the text layer.
+  const stream = 'BT /F1 16 Tf 40 220 Td (Hello) Tj ET /F4 16 Tf q /F1 16 Tf /X1 Do Q BT 40 160 Td <6837672c> Tj ET'
+  const text = new TextDecoder().decode(rawPdf(stream))
+  const box = '/Subtype /Form /BBox [0 0 300 300]'
+  const file = new TextEncoder().encode(text.replace(box, '/Subtype /Form /OC (x)'.padEnd(box.length)))
+  const [blind, read] = [await extractPdfBytes(file), await opened(file, assets, extractPdf)]
+  assert.deepEqual([blind.pages[0].text, read.pages[0].text], ['Hello', 'Hello\n样本'])
+  assert.deepEqual([blind.pages[0].incompleteText, read.pages[0].incompleteText], [true, undefined])
+})
+
+test('SA-15 property: lost text is reported exactly when the character maps bring text back (seeded, 200 files)', async () => {
+  const random = rng(0x5a15)
+  const next = n => Math.floor(random() * n)
+  const program = (forms, size) => Array.from({length: 1 + next(size)}, () => {
+    const at = next(12)
+    return at < 2 ? 'q' : at < 5 ? 'Q' : at < 9 ? ['/F1 16 Tf', '/F4 16 Tf', '/G1 gs', '/G4 gs'][at - 5]
+      : at === 9 && forms.length ? `${forms[next(forms.length)]} Do` : 'BT 40 160 Td SHOW Tj ET'
+  }).join(' ')
+  let lost = 0
+  for (let i = 0; i < 200; i++) {
+    const parts = [`/F1 16 Tf BT 40 220 Td (Hello) Tj ET ${program(['/X1', '/X2'], 14)}`, program(['/X2'], 7), program([], 7)]
+    // An empty string and lost text look the same in the operator list. Only the current font tells them apart.
+    const write = shown => rawPdf(...parts.map(part => part.replaceAll('SHOW', shown)))
+    const textOf = async options => (await opened(write('<6837672c>'), options, extractPdf)).pages[0].text
+    const expected = await textOf({}) !== await textOf(assets)
+    for (const shown of ['<6837672c>', '()']) {
+      assert.equal((await extractPdfBytes(write(shown))).pages[0].incompleteText === true, expected, `file ${i} ${shown}: ${parts.join(' | ')}`)
+    }
+    lost += expected
+  }
+  assert.ok(lost > 40 && lost < 160, `${lost} of 200 files lose text`)
 })
 
 test('SA-15: a vertical run is centered on its origin and uses the vertical advances', async () => {

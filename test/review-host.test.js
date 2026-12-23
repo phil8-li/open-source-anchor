@@ -421,6 +421,7 @@ test('SA-15 input that the library refuses is never stored, on a new or an exist
   const bad = [{...input, extraction: forged}, {...input, extraction: null}, {...input, reference: null},
     {...input, reference: {...input.reference, quote: ''}}, {...input, document: {...input.document, id: 'another'}}, {...input, document: undefined}]
   const refused = {status: 'recovery', problem: 'invalidInput', nextAction: 'chooseAnotherFile'}
+  bad.push({}, null, undefined, 'text', 42)
   for (const wrong of bad) {
     const stored = new Map()
     assert.deepEqual(await createReview(memoryStorage(stored), 'review').open(wrong), refused)
@@ -430,6 +431,13 @@ test('SA-15 input that the library refuses is never stored, on a new or an exist
     assert.deepEqual(await existing.review.open(wrong), refused)
     assert.equal(existing.stored.get('review'), before)
   }
+})
+
+test('SA-15 opening nothing at all is a recovery state, not a thrown error', async () => {
+  for (const nothing of [undefined, null, {}]) {
+    assert.deepEqual(await openPdf(nothing), {status: 'recovery', problem: 'readerMissing', nextAction: 'installReader'})
+  }
+  assert.equal((await openPdf({pdfjs})).problem, 'emptyFile')
 })
 
 test('SA-15 a substitute font that is set through the graphics state is marked approximate too', async () => {

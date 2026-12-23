@@ -264,7 +264,13 @@ function showConflict({record}, done) {
 
 const decide = (action, done) => once(async () => {
   const result = await action(current.record)
-  if (result.status === 'recovery') return recover(result, () => { render(); keepFocus() })
+  if (result.status === 'recovery') {
+    return recover(result, () => {
+      render()
+      if (stale) say(nextStep(current.view)[0], 'attention') // the change came while the recovery screen was up
+      keepFocus()
+    })
+  }
   if (result.status === 'conflict') return showConflict(result, 'Not saved.')
   current.record = result.record
   render()
@@ -335,6 +341,7 @@ try { storage = await browserStorage('open-source-anchor-review') } catch {
 storage.onOtherTab(key => {
   if (!current?.record || key !== `${current.file.document.scope}/${current.file.document.id}`) return
   stale = true
+  if (byId('workspace').hidden) return // a recovery screen explains something else; the review shows this when it is back
   const [text, label] = nextStep(current.view)
   byId('next-text').textContent = text
   byId('next').textContent = label

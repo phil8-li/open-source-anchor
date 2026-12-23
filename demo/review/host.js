@@ -23,7 +23,8 @@ const recovery = (problem, nextAction) => ({status: 'recovery', problem, nextAct
  *   Japanese and Korean fonts cannot be read; those pages then carry `incompleteText` and coverage stays partial.
  * @param {(document: object) => Promise<unknown>} [input.visit] runs while the document is open, for example to render
  */
-export async function openPdf({pdfjs, bytes, password, assets = {}, visit}) {
+export async function openPdf(input) {
+  const {pdfjs, bytes, password, assets = {}, visit} = input ?? {}
   if (!pdfjs) return recovery('readerMissing', 'installReader')
   if (!(bytes instanceof Uint8Array) || !bytes.byteLength) return recovery('emptyFile', 'chooseAnotherFile')
   let task
@@ -142,7 +143,8 @@ export function createReview(storage, key) {
 
   return {
     /** Start or resume. Reopening the same bytes keeps saved OCR; other text or another version replaces it. */
-    async open({document, reference, extraction}) {
+    async open(input) {
+      const {document, reference, extraction} = input ?? {}
       try { relocatePdf(reference, extraction, document) } catch { return recovery('invalidInput', 'chooseAnotherFile') }
       // A quotation from this same version is checked with verifyPdfAnchor or resolvePdf; there is nothing to relocate.
       if (reference.version === document.version) return recovery('sameVersion', 'chooseAnotherFile')

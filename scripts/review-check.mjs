@@ -303,6 +303,51 @@ async function run(name) {
     }
     await other.close()
   })
+  await check('review page: a change elsewhere does not talk over a recovery screen, and is shown when the review is back', async () => {
+    const put = (tab, text) => tab.evaluate(async text => {
+      const database = await new Promise(done => { const r = indexedDB.open('open-source-anchor-review', 1); r.onsuccess = () => done(r.result) })
+      await new Promise(done => { const t = database.transaction('reviews', 'readwrite'); t.objectStore('reviews').put(text, 'example/test-record'); t.oncomplete = done })
+    }, text)
+    const other = await openPage('/demo/review/')
+    // The page listens first, so when this second listener has heard the message, the page has handled it.
+    const announce = async () => {
+      await page.evaluate(() => {
+        window.heard = false
+        new BroadcastChannel('open-source-anchor-review').onmessage = () => { window.heard = true }
+      })
+      await other.evaluate(() => new BroadcastChannel('open-source-anchor-review').postMessage('example/test-record'))
+      await until(page, () => window.heard)
+      await page.waitForTimeout(50)
+    }
+    await startOver(page)
+    await page.locator('#candidate-0').check()
+    await put(other, '{corrupt')
+    await page.click('#confirm')
+    await page.waitForSelector('#recovery:not([hidden])')
+    await announce()
+    assert.equal(await status(page), 'The saved review cannot be read.')
+    assert.equal(await focus(page), 'recovery-title')
+    await tabTo(page, 'recover')
+    await page.keyboard.press('Enter')
+    await until(page, () => document.getElementById('status').textContent.startsWith('File opened. Not decided yet.'))
+    // Now the write fails, another tab changes the review, and the person goes back with Try again.
+    await page.evaluate(() => {
+      const {transaction} = IDBDatabase.prototype
+      IDBDatabase.prototype.transaction = function () { IDBDatabase.prototype.transaction = transaction; throw Error('refused') }
+      document.getElementById('reject').click()
+    })
+    await page.waitForSelector('#recovery:not([hidden])')
+    await announce()
+    assert.equal(await status(page), 'The review could not be saved.')
+    await tabTo(page, 'recover')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#workspace:not([hidden])')
+    assert.equal(await status(page), 'This review changed in another tab. Load the latest state before you decide.')
+    assert.equal(await focus(page), 'next')
+    assert.equal(await page.textContent('#next'), 'Load latest state')
+    await audit(page, 'review-changed-during-recovery')
+    await other.close()
+  })
   await check('review page: a state loaded from another tab marks its highlights approximate until the file is drawn here', async () => {
     await openFile(page, 'incomplete')
     await deleteReview(page)

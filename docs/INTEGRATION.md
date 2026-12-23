@@ -112,6 +112,8 @@ See the [measured distance to the ink](BENCHMARKS.md#highlight-and-painted-ink).
   nothing. A copy in such a font is not found, and the page still counts as read.
 - After a rejection the page offers only “Review again”. An unread page can be read after a match is confirmed, or by the
   host with `addOcr`, not directly from the rejected state.
-- PDF.js repairs some damage without a report. Text lost in such a repair is not detected.
+- PDF.js repairs some damage without a report. Text lost in such a repair is not detected. One known case: PDF.js skips a
+  form with an invalid entry, for example `/OC`, so text inside that form in a font that cannot be read is not reported.
+- PDF.js does not read text inside a tiling pattern. It counts as part of the picture.
 - The example handles one quotation for each document and shows at most 10 matches; `moreCandidates` says when there are more.
 - Native Safari, Firefox and screen readers were not tested. See [verification](TESTING.md#browser-checks).

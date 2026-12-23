@@ -38,7 +38,7 @@ node scripts/overlay-error.mjs --playwright "$work/browsers" --browsers chromium
 ```
 
 `review-check.mjs` drives both demo pages: keyboard only, focus after each action, live text, saved decisions after a
-reload, two tabs at once, a review deleted elsewhere, password traces and unused passwords, recovery states, axe (WCAG
+reload, two tabs at once, a review deleted elsewhere, a change elsewhere during a recovery screen, password traces and unused passwords, recovery states, axe (WCAG
 2.0 to 2.2 A and AA, and best practice) and 320 CSS pixels. `overlay-error.mjs` measures [highlights against painted
 ink](BENCHMARKS.md#highlight-and-painted-ink).
 
@@ -46,8 +46,8 @@ Result on 2026-12-23, macOS arm64:
 
 | Browser | Result |
 | --- | --- |
-| Chromium 138.0.7204.15 | 17 of 17 checks, 25 states without an axe violation |
-| WebKit 18.5 (Playwright) | 17 of 17 checks, 25 states without an axe violation |
+| Chromium 138.0.7204.15 | 18 of 18 checks, 26 states without an axe violation |
+| WebKit 18.5 (Playwright) | 18 of 18 checks, 26 states without an axe violation |
 | Firefox 139 (Playwright) | **Not tested.** The browser did not start on this machine (macOS 27.2.1). |
 | Native Safari | **Not tested.** Playwright WebKit is not Safari. |
 | Screen readers and other assistive technology | **Not tested.** |
@@ -56,7 +56,7 @@ Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script doe
 
 ## Regression history
 
-The 0.3.0 suite has 88 tests; 0.4.0 has 117. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+The 0.3.0 suite has 88 tests; 0.4.0 has 121. For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 
@@ -69,6 +69,12 @@ An independent review of the first 0.4.0 commit found six defects; a seventh and
 that fails on that commit. The review also changed one assertion written for that commit, in `test/review-host.test.js`,
 *any interleaving of three tabs*: before, an `invalidated` entry had to follow a confirmation; now it may also follow a
 rejection. Calls in that file and in the installed-consumer check pass the record instead of its revision number.
+
+A second review found that an extra `Q` inside a form XObject restored the font that the page had saved, so a lost second copy
+was not reported (or text was reported lost that was not). A property test now builds 200 files with random `q`, `Q`, fonts
+and nested forms and compares the report with what PDF.js reads when it has the character maps. While fixing it, two
+related cases turned up: a form that calls itself, which PDF.js never ends, and text after a form that PDF.js refuses to
+draw. Every new test failed before its fix.
 
 ## Playground by hand
 

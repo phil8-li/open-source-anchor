@@ -20,6 +20,9 @@ uncertainty, `internal/glyphs.js` rejects unsupported alignment, and `internal/s
 The [roadmap](ROADMAP.md) tracks remaining checks. No release or production claims. Browser checks cover Chromium 138
 and WebKit 18.5 through Playwright only.
 
-Known limits of SA-15, not fixed: an embedded font without a character table gives wrong text that counts as read; the page has no
+`internal/glyphs.js` must follow the font as PDF.js does: every form XObject has its own `q`/`Q` stack. Do not merge the stacks again.
+
+Known limits of SA-15, not fixed: an embedded font without a character table gives wrong text that counts as read; lost text
+inside a form that PDF.js skips, and text in a tiling pattern, are not reported; the page has no
 direct way from a rejection to an unread page; geometry (spans) in a stored record is not validated until it is drawn. See
 [limits](INTEGRATION.md#limits).

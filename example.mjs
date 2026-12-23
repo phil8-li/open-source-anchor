@@ -25,7 +25,7 @@ const {anchor: moved} = confirmRelocation(ref, v2, review.candidates[1])
 console.log('SA-07 confirmed', JSON.stringify(moved), resolve(moved, v2).status)
 
 // SA-06: optional PDF.js adapter. Runs when pdfjs-dist is installed; otherwise reports that it is missing.
-const {extractPdfBytes, highlight, pdfSource, resolvePdf} = await import('./pdf.js')
+const {extractPdfBytes, highlight, pdfSource, resolvePdf, relocatePdf, confirmPdfRelocation} = await import('./pdf.js')
 const {twoPagePdf} = await import('./fixtures/synthetic-pdf.js')
 try {
   const identity = rotation => ({scope: 'demo', id: 'field-report', version: `rot-${rotation}`})
@@ -40,6 +40,12 @@ try {
   }
   const scanned = await extractPdfBytes(twoPagePdf({ocr: true}))
   console.log('SA-06 OCR-only page', JSON.stringify(resolvePdf(pdfRef, scanned, identity('scan'))))
+  const firstPage = anchor({...identity('initial'), pages: ['Synthetic field report']}, {page: 1, start: 0, end: 9})
+  const pending = relocatePdf(firstPage, scanned, identity('scan'))
+  console.log('SA-08 review', pending.status, pending.coverage, pending.missingPages)
+  // Only a UI selection handler should call this; do not auto-pick the first result.
+  const onHumanChoice = choice => confirmPdfRelocation(firstPage, scanned, identity('scan'), choice, {humanSelected: true})
+  void onHumanChoice
 } catch (error) {
   if (error.message !== 'pdfjs-dist is not installed') throw error
   console.log('SA-06 skipped: pdfjs-dist is not installed (optional peer dependency)')

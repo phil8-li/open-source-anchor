@@ -4,6 +4,17 @@ Resolve page-local text references against a versioned source without silently r
 
 Researchers reference an exact passage across revised reports. Technical writers need links to quotations that survive inserted pages without silently adopting a changed sentence.
 
+## PDF review is not plain-text search
+
+`pdfSource` substitutes empty strings for gaps. Never infer uniqueness from `relocate` on that projection.
+Use `relocatePdf(ref, extraction, identity)` from `open-source-anchor/pdf`. Only after a person chooses a
+candidate call `confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})`.
+A `confirmed` result can still have `coverage: 'partial'`, `missingPages: [2]` and `uniquenessProven: false`.
+Store the whole decision as JSON and call `revalidatePdfConfirmation(decision, extraction, identity)` on every use.
+For anchor-only stores use `serializePdfAnchor`, `deserializePdfAnchor` and `verifyPdfAnchor`.
+A `reopenReview` result is never an approval. Re-extract after a page limit. Fingerprints detect changes to
+extracted text and coverage; they are neither file hashes nor authentication. Hosts own version IDs and human consent.
+
 ## Run locally
 
 Node.js 22.12+ or 24. No accounts, paid APIs, model or runtime dependencies. This is a reference implementation with open work. The private npm flag prevents accidental registry publication.

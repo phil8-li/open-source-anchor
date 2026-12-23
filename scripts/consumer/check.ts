@@ -74,3 +74,19 @@ async function pdf(bytes: Uint8Array, loaded: PdfDocumentLike): Promise<void> {
   void outcome
 }
 void pdf
+
+import {confirmPdfRelocation, deserializePdfAnchor, relocatePdf, revalidatePdfConfirmation, serializePdfAnchor,
+  verifyPdfAnchor} from 'open-source-anchor/pdf'
+function reviewPdf(extraction: PdfExtraction): void {
+  const identity = {scope: 'demo', id: 'report', version: '2'}
+  const choice = relocatePdf(ref, extraction, identity).candidates[0]
+  if (!choice) return
+  // @ts-expect-error a candidate by itself cannot confirm
+  confirmPdfRelocation(ref, extraction, identity, choice)
+  const result = confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})
+  if (result.status === 'confirmed') {
+    revalidatePdfConfirmation(result, extraction, identity)
+    verifyPdfAnchor(deserializePdfAnchor(serializePdfAnchor(result.anchor)), extraction, identity)
+  }
+}
+void reviewPdf

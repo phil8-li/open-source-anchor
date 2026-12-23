@@ -68,7 +68,7 @@ An independent review of the first 0.4.0 commit found six defects; a seventh and
 (a font set with `gs` was missed, and the password form showed in other recovery states). Each has a regression test
 that fails on that commit. The review also changed one assertion written for that commit, in `test/review-host.test.js`,
 *any interleaving of three tabs*: before, an `invalidated` entry had to follow a confirmation; now it may also follow a
-rejection. Calls in that file pass the record instead of its revision number.
+rejection. Calls in that file and in the installed-consumer check pass the record instead of its revision number.
 
 ## Playground by hand
 

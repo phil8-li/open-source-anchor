@@ -71,6 +71,13 @@ const example = run(process.execPath, ['node_modules/open-source-anchor/example.
 if (!example.includes('pdfjs-dist is not installed')) throw new Error('the packed example did not report the missing optional PDF.js')
 console.log('ok packed example without pdfjs-dist')
 
+// 3b. The packed reference integration loads through the package's own exports and reports the missing reader.
+const reviewSmoke = () => {
+  copyFileSync(join(here, 'consumer/review-smoke.mjs'), join(dir, 'review-smoke.mjs'))
+  return run(process.execPath, ['review-smoke.mjs']).trim()
+}
+console.log(`ok reference integration without pdfjs-dist: ${reviewSmoke()}`)
+
 // 4. Strict NodeNext type check of index.d.ts, w3c.d.ts and pdf.d.ts through the package exports.
 if (tsc) {
   copyFileSync(join(here, 'consumer/check.ts'), join(dir, 'check.ts'))
@@ -87,6 +94,7 @@ if (pdfjs) {
   const withPdf = run(process.execPath, ['node_modules/open-source-anchor/example.mjs'])
   if (!withPdf.includes('SA-06 rotate 270') || !withPdf.includes('"needsExtraction"')) throw new Error('the PDF example did not run')
   console.log('ok packed example with pdfjs-dist (4 rotations and an OCR-only page)')
+  console.log(`ok reference integration with pdfjs-dist: ${reviewSmoke()}`)
   if (tsc) {
     copyFileSync(join(here, 'consumer/pdfjs-check.ts'), join(dir, 'pdfjs-check.ts'))
     copyFileSync(join(here, 'consumer/tsconfig.pdfjs.json'), join(dir, 'tsconfig.pdfjs.json'))

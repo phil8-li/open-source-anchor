@@ -121,3 +121,7 @@ function checkOcr(map: PdfExtraction): void {
   new DecisionLog().evaluate(corrected, {scope: 'demo', id: 'report', version: '1'})
 }
 void checkOcr
+function unread(map: PdfExtraction): number[] {
+  return map.pages.filter(page => page.status === 'extracted' && page.incompleteText === true).map(page => page.page)
+}
+void unread

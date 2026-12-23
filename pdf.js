@@ -6,7 +6,7 @@
 //   pdf         PDF user space in unscaled units, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
-import {advancesFor, fractions, glyphRuns} from './internal/glyphs.js'
+import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
 import {confirmRelocation, relocate, resolve} from './index.js'
 import {candidateId, decisionId, fingerprint, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
@@ -135,8 +135,11 @@ function quadOf({transform: t, width: w, height: h, ascent: rise, descent: fall,
   const height = finite(h) && h > 0 ? h : upLength
   const ascent = finite(rise) && rise > 0 ? rise : DEFAULT_ASCENT
   const descent = finite(fall) && fall <= 0 ? fall : DEFAULT_DESCENT
-  const bottom = [e + up[0] * descent * height, f + up[1] * descent * height]
-  const top = [e + up[0] * ascent * height, f + up[1] * ascent * height]
+  // Across the line: font descent and ascent from the baseline. A vertical run has no baseline: its origin is the middle
+  // of the column (ISO 32000-1, 9.7.4.3), so the box is one em wide around it.
+  const [low, high] = direction === 'ttb' ? [-0.5, 0.5] : [descent, ascent]
+  const bottom = [e + up[0] * low * height, f + up[1] * low * height]
+  const top = [e + up[0] * high * height, f + up[1] * high * height]
   const run = [dir[0] * width, dir[1] * width]
   const quad = [bottom[0], bottom[1], bottom[0] + run[0], bottom[1] + run[1], top[0] + run[0], top[1] + run[1], top[0],
     top[1]].map(v => round(v, 4))
@@ -197,17 +200,15 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
     if (length > maxChars) return gap(page, label, 'limit', geometry)
   }
   if (!text.trim()) return gap(page, label, 'noText', geometry) // scanned or blank: needs OCR, never "missing"
+  const {runs, lostText} = await readOperators(pdfPage) // always read: coverage must not depend on a geometry option
   if (glyphMetrics) {
-    const runs = await glyphRuns(pdfPage)
-    const aligned = runs.length === items.length && items.every((item, i) => item.str === runs[i].text)
+    const paired = alignRuns(items, runs)
     for (const [i, span] of spans.entries()) {
-      const item = items[i]
-      const widths = item.advances ?? (aligned && span.dir === 'ltr' ? runs[i].widths : null)
-      const advances = advancesFor(widths, span.end - span.start)
+      const advances = advancesFor(items[i].advances ?? paired[i], span.end - span.start)
       if (advances) span.advances = advances
     }
   }
-  return {page, label, ...geometry, status: 'extracted', text, spans}
+  return {page, label, ...geometry, status: 'extracted', ...(lostText ? {incompleteText: true} : {}), text, spans}
 }
 
 /**
@@ -251,21 +252,22 @@ function readExtraction(extraction) {
   if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || list?.length !== pageCount || !listed)
     fail('invalid extraction')
   const pages = list.map((p, i) => {
-    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, text, spans} = isRecord(p) ? p : {}
+    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, incompleteText, text, spans} = isRecord(p) ? p : {}
     const view = status === 'extracted' ? readView(rawView) : null
     const ok = finite(userUnit) && userUnit > 0 && userUnit <= 75000 && page === i + 1 &&
       STATUSES.includes(status) && isWellFormedString(text) && Array.isArray(spans) &&
       (status === 'extracted'
         ? ROTATIONS.includes(rotation) && view !== null && text.trim().length > 0
         : REASONS.includes(reason) && text === '' && spans.length === 0)
-    if (!ok) fail('invalid extraction')
+    if (!ok || (incompleteText !== undefined && (incompleteText !== true || status !== 'extracted' || rawOcr !== undefined)))
+      fail('invalid extraction')
     let ocr = null
     if (rawOcr !== undefined) {
       try { ocr = structuredClone(rawOcr) } catch { fail('invalid extraction') }
       if (status !== 'extracted' || ocr?.text !== text || !Array.isArray(ocr.ambiguities) || !Array.isArray(ocr.spans))
         fail('invalid extraction')
     }
-    return {page, status, reason, rotation, userUnit, view, text, spans, ocr}
+    return {page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
@@ -378,8 +380,9 @@ function reviewInput(extraction, identity) {
   return {map, source, extractionId, inconsistent}
 }
 
-function uncertain({ocr}) {
-  return ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span?.confidence !== 1))
+/** A page whose text was read but cannot support a claim about the whole page. */
+function uncertain({ocr, incompleteText}) {
+  return incompleteText || ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span?.confidence !== 1))
 }
 
 function coverage(input, multipleMatches, found = true) {

@@ -13,7 +13,7 @@ npm pack --dry-run
 npm pack
 work=$(mktemp -d)
 npm install --prefix "$work/tools" typescript@5.8.3
-node scripts/consumer-check.mjs open-source-anchor-0.3.0.tgz "$work/app" \
+node scripts/consumer-check.mjs open-source-anchor-0.4.0.tgz "$work/app" \
   --tsc "$work/tools/node_modules/.bin/tsc" --pdfjs pdfjs-dist@6.5.438 --react
 ```
 
@@ -23,24 +23,51 @@ with `exactOptionalPropertyTypes` and no DOM library, then repeats the example a
 PDF.js installed. With `--react` the script installs React and matching types separately, renders the overlay, and compiles a component. Test scripts are
 checkout tooling, not part of the tarball. See [measurements](BENCHMARKS.md) and [matrix](REQUIREMENTS.md).
 
+The same run loads the packed [reference integration](INTEGRATION.md) without PDF.js, then with it, and starts the
+packed demo server.
+
+## Browser checks
+
+These need Playwright and axe-core, which are not dependencies. Install them in a folder outside the checkout:
+
+```sh
+npm install --prefix "$work/browsers" playwright@1.53.0 axe-core
+npx --prefix "$work/browsers" playwright install chromium firefox webkit
+node scripts/review-check.mjs --playwright "$work/browsers" --browsers chromium,firefox,webkit
+node scripts/overlay-error.mjs --playwright "$work/browsers" --browsers chromium,firefox,webkit
+```
+
+`review-check.mjs` drives both demo pages: keyboard only, focus after each action, live text, saved decisions after a
+reload, two tabs at once, password traces, recovery states, axe (WCAG 2.0 to 2.2 A and AA, and best practice) and 320 CSS
+pixels. `overlay-error.mjs` measures [highlights against painted ink](BENCHMARKS.md#highlight-and-painted-ink).
+
+Result on 2026-12-23, macOS arm64:
+
+| Browser | Result |
+| --- | --- |
+| Chromium 138.0.7204.15 | 13 of 13 checks, 24 states without an axe violation |
+| WebKit 18.5 (Playwright) | 13 of 13 checks, 24 states without an axe violation |
+| Firefox 139 (Playwright) | **Not tested.** The browser did not start on this machine (macOS 27.2.1). |
+| Native Safari | **Not tested.** Playwright WebKit is not Safari. |
+| Screen readers and other assistive technology | **Not tested.** |
+
+Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script does the same.
+
 ## Regression history
 
-71 baseline tests. The original scan reproduced local `verified` after flattening; the new PDF review API was
-absent. SA-08 adds five tests. The initial proportional edge was 61.105 pt instead of 54.44 pt. A grapheme
-guard, span API and OCR adapter were absent. Regression coverage includes actual canvas draw origins, not
-only comparisons to the adapter's own rectangles.
+The 0.3.0 suite has 88 tests; 0.4.0 has 111. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
+Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 
-## Interactive checks
+For 0.4.0, five of the first six tests in `test/layout.test.js` failed on 0.3.0: lost text counted as read, its fingerprint, the
+lost-text rule, the vertical origin and the table widths. One old assertion recorded the vertical defect and changed: see
+[migration](MIGRATION.md#from-030-to-040). Ten single-line mutations of the new safeguards were each caught by the suite.
+
+## Playground by hand
 
 1. Run `npm run demo`; open the printed address, then repeat with `?svg`. Test keyboard traversal and resize.
 2. Inspect the first quotation. No candidate should be selected. Choose one, confirm, and note partial coverage.
 3. Simulate OCR failure and retry. The original confirmation must reopen when page 2 reveals a duplicate.
 4. Compare and reject, reopen, then explicitly select page 2. The other occurrence must remain visible.
 5. Try the second quotation for a unique match and the third for an empty state. Reset during loading.
-6. Check focus, live feedback, highlight alignment, mobile layout and the JSON evidence. Test screen readers
-   separately before making accessibility claims.
-
-Smoke-checked in Chrome at 1440, 390 and 320 CSS pixels with both the PDF.js canvas and SVG fallback.
-The partial-confirmation → failure/retry → duplicate → rejection → keyboard selection flow passed; no
-JavaScript errors or automated accessibility violations were observed. Manual assistive technology and
-cross-browser testing remain open.
+6. Open `/demo/review/`, open the same file in two tabs, and decide in both.

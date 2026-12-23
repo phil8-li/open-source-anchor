@@ -1,4 +1,25 @@
-# Migrating from 0.2.0
+# Migration
+
+## From 0.3.0 to 0.4.0
+
+No function was removed or renamed, and no result status was added. Core, W3C and span results are unchanged.
+
+- **New field** `incompleteText?: true` on an extracted page. The page is then in `uncertainPages`, `coverage` is
+  `partial` and `uniquenessProven` is `false`. `resolvePdf` returns `needsExtraction` when its outcome depends on that page.
+- **Saved decisions**: extraction IDs are the same as in 0.3.0 for files without such a page, so those decisions stay
+  valid. For a file with such a page the ID changes and `revalidatePdfConfirmation` returns `reopenReview`. That is
+  intended: the old decision could claim uniqueness without all the text.
+- **`glyphMetrics: false`** still gives the uniform split, but extraction now always reads the PDF.js operator list,
+  because the check for lost text must not depend on a geometry option.
+- **Vertical text**: boxes are centered on the column. In 0.3.0 they were placed as if the origin were a horizontal
+  baseline. Discard stored rectangles and call `highlight` again.
+- **Tables, columns and vertical runs** can now report `geometryPrecision: 'glyph'` where 0.3.0 reported
+  `uniform-fallback`. Box edges move to the character widths. Text offsets do not change.
+- **Changed old assertion** (it recorded the vertical defect): `test/glyph.test.js`, *RTL mirrors advances, TTB runs down
+  the page, unusable widths never claim precision*. Expected box for the first of two vertical characters at x = 20, size 10:
+  before `[18, 60, 28, 70]`, after `[15, 60, 25, 70]`.
+
+## From 0.2.0 to 0.3.0
 
 - Keep `anchor`, `resolve`, `relocate`, `confirmRelocation` and `pdfSource` for plain text. The projection of a
   missing PDF page is still `''`. An old plain anchor has **no evidence of PDF coverage**. Do not infer a

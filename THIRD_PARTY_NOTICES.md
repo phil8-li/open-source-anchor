@@ -1,6 +1,6 @@
 # Third-party notices
 
-The open-source-anchor package is MIT licensed (see [LICENSE](LICENSE)). The packed demo includes CSS tokens and authored SVG symbols under MIT; it bundles no fonts, framework, PDF engine or third-party documents.
+The open-source-anchor package is MIT licensed (see [LICENSE](LICENSE)). The packed demo includes CSS tokens and authored SVG symbols under MIT; it bundles no framework, PDF engine or third-party documents. One fixture contains font data under another license: see below.
 
 ## Optional peer dependency: PDF.js (`pdfjs-dist`)
 
@@ -20,6 +20,13 @@ The open-source-anchor package is MIT licensed (see [LICENSE](LICENSE)). The pac
 - `open-source-anchor/react` alone imports React (MIT, https://github.com/facebook/react), an optional peer.
   React and its types are not bundled. The local playground does not need React.
 
+## Fixture font
+
+`fixtures/cjk-font.js` contains 140 characters of Noto Sans SC Regular, renamed "OSA Fixture SC", for the synthetic PDF
+files. Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. It is licensed under the
+[SIL Open Font License 1.1](fixtures/OFL.txt), not MIT, and stays under it. The core and all entry points never load it.
+Source: npm `@expo-google-fonts/noto-sans-sc` 0.4.1; `scripts/make-fixture-font.py` in the repository rebuilds the subset.
+
 ## Specifications referenced (no text copied)
 
 - W3C Web Annotation Data Model, W3C Recommendation 23 February 2017, https://www.w3.org/TR/annotation-model/
@@ -30,3 +37,6 @@ The open-source-anchor package is MIT licensed (see [LICENSE](LICENSE)). The pac
 
 `fixtures/synthetic-pdf.js` writes original synthetic PDFs (MIT, part of this package). They use the standard
 Helvetica font by name only (no embedded font program) and an inline 2x2 grey image or a synthetic raster made by `fixtures/scan.js` on a host canvas. All text is invented.
+
+`fixtures/layout-pdf.js` (MIT) writes the Chinese, vertical, table and not-embedded-font cases. `fixtures/encrypted-pdf.js` is one of
+its pages, encrypted with AES-256 by pypdf 7.4.0 (BSD-3-Clause, not bundled). Its password is in the file and protects nothing.

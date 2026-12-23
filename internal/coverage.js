@@ -16,7 +16,7 @@ function digest(text) {
 export function fingerprint({pageCount, truncated, needsExtraction, pages}) {
   return 'text-v1:' + digest(JSON.stringify([pageCount, truncated, needsExtraction,
     pages.map(p => [p.page, p.status, p.reason ?? null, digest(p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
-      p.ocr.spans.map(s => [s.start, s.end, s.confidence])] : null])]))
+      p.ocr.spans.map(s => [s.start, s.end, s.confidence])] : null, ...(p.incompleteText ? ['incompleteText'] : [])])]))
 }
 
 export function seal(record) {

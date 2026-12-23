@@ -48,6 +48,26 @@ Acceptance test — Never upgrade a candidate to verified on a score. Reject con
 | SA-13 | Overlay geometry tracks PDF.js canvas draws at all right-angle rotations. React stays optional. | `test/glyph.test.js`, `test/package.test.js` |
 | SA-14 | Local demo exposes missing, failure/retry, human selection, rejection and duplicate review. | [interaction recipe](TESTING.md) |
 
+## 0.4.0 acceptance checks
+
+### SA-15 | Review reference integration
+
+Build a review reference integration on the public PDF entry points. Keep the chosen occurrence and the coverage of the
+whole document separate. Identity, storage, permissions and OCR quality stay with the host.
+
+| Behavior | Observable outcome | Verification in checkout |
+| --- | --- | --- |
+| Save and reload | The JSON record gives the same decision after a restart and a page reload. | `test/review-host.test.js`, `scripts/review-check.mjs` |
+| Changed extraction or removed page, same label | The choice is reopened with a reason. Opening the old file does not revive it. | same |
+| Stale and concurrent confirmation | One write wins. The other gets `conflict`, writes nothing and must review again. | same, including 150 seeded interleavings of three tabs |
+| OCR adds a duplicate | The local choice on partial coverage is kept until page 2 is read, then reopened. Both copies are listed. | same |
+| Rotation | At 0, 90, 180 and 270 degrees the decision stays and the overlay follows the page. | same, `test/layout.test.js` |
+| Mixed Chinese and English table, vertical text, fallback fonts | Boxes follow the declared widths. Substitute fonts, OCR boxes and unknown widths are marked approximate. | `test/layout.test.js`, [ink measurement](BENCHMARKS.md#highlight-and-painted-ink) |
+| Text that cannot be read | A font PDF.js cannot load makes the page uncertain. Uniqueness is not proven. | `test/layout.test.js` |
+| Encrypted, unsupported, damaged and empty files | A recovery state with one next action and no renderer message. | `test/review-host.test.js`, `scripts/review-check.mjs` |
+| Password | Not in results, storage, console, page or address after the call. PDF.js is released. | same |
+| Keyboard | The next step is a button. Focus moves to a visible control after every action. | `scripts/review-check.mjs` |
+
 ## Ambiguous cases written before coding
 
 | ID | Case | Expected behavior |
@@ -62,9 +82,14 @@ Acceptance test — Never upgrade a candidate to verified on a score. Reject con
 | SA-06 | PDF bytes passed as a Node.js `Buffer`, as `fs.readFile` returns them. | Accepted and copied into a private plain `Uint8Array` (decided after review). |
 | SA-06 | A finite page box or text quad past the largest PDF real number (3.403e38). | Extraction gives an `error` gap; `highlight` throws `invalid extraction`. No output is `Infinity` or `NaN` (decided after review). |
 
+| SA-15 | A page has readable text and also text in a font PDF.js could not load. | The page stays `extracted` so the readable text can be cited, and it is uncertain so nothing is called unique. A gap would hide readable text; `complete` would be false. |
+| SA-15 | The file was only rotated and the label did not change. | The decision stays valid because the text is the same. The stored geometry is replaced. |
+| SA-15 | Two tabs confirm the same candidate at the same moment. | One is saved. The other is still a conflict: that person did not see the saved state. |
+
 ## Requirement-to-test matrix
 
-`npm test` runs 71 tests in 6 files. All pass on Node.js v26.8.2, v24.2.0 and v22.23.5 (macOS arm64). Node 22 and 24 on Linux run in CI.
+`npm test` runs 111 tests in 12 files. All pass on Node.js 22.12.0, 22.23.5, 24.22.3 and 26.8.2 (macOS arm64). For 0.3.0, CI passed on
+ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same steps for 0.4.0 and runs when the branch is pushed.
 
 | ID | Status | Tests (file: test names) |
 | --- | --- | --- |
@@ -75,7 +100,13 @@ Acceptance test — Never upgrade a candidate to verified on a score. Reject con
 | SA-05 | Baseline | test/w3c.test.js (19): *ambiguous case written first…*, *round trip keeps an astral emoji and a combining mark exact in code points (the W3C rule)*, *round trip with UTF-16 code units for DOM-based tools; core offsets stay code points*, *position-only and quote-only selectors import; context is exported only on request*, *no Unicode normalization: NFC text does not match an NFD quote*, *unknown coordinate units are rejected*, *page mismatches and unknown or cross-version resources are rejected*, *selectors spanning resources or pages are rejected*, *malformed selectors are rejected with fixed messages*, *resource lists and exports are validated*, *offset helpers convert between code points and UTF-16 code units*, *inputs stay frozen and unchanged*, *property: seeded round trips in both units match a native UTF-16 oracle (500 cases)*. Review regressions: *a UTF-16 position read as code points past the page end is a conflict when a quote is present*, *sparse target arrays and repeated source arrays are invalid selectors, not spans*, *inherited fields never pass the selector allowlist, and each field is read once*, *source objects and SpecificResource metadata are validated, not ignored*, *quote-only import is linear and stops at the second match (40 000 code points, 15 000 of prefix)*, *property: quote-only import with prefix and suffix agrees with a brute-force code point oracle (seeded, 600 cases)* |
 | SA-06 | Baseline | test/pdf.test.js (20): *ambiguous case written first: an OCR-only page…*, *extraction map: physical pages, labels, code point spans and deterministic output*, *the same occurrence highlights identically at 0, 90, 180 and 270 degrees*, *cropped and offset pages use the CropBox clipped to the MediaBox*, *boxes outside the visible page are reported as hidden, not dropped*, *a new revision with a rotated cover page yields a candidate…*, *page rotation is normalized and limits make truncation explicit*, *caller bytes are copied, never detached or changed*, *malformed PDFs, documents, extractions and ranges are rejected…*, *duck-typed documents: astral text maps to code point offsets…*, *optional dependency: pdfjs-dist is a dev and optional peer dependency only*, *the core, the W3C adapter and the PDF adapter module load and run without pdfjs-dist*, *the real loader returns PDF.js when it is installed*, *inputs stay unchanged across adapter calls*, *property: random ranges, rotations and crops agree with the PDF.js viewport oracle (seeded, 48 cases)*. Review regressions: *a Node.js Buffer (what fs.readFile returns) is copied into a plain Uint8Array*, *synchronous PDF.js errors and cleanup failures never leak PDF.js messages*, *sparse page labels become null, never undefined*, *coordinates past the PDF real-number limit never become Infinity or NaN*; hardening found during the fixes: *PDF.js-shaped data is read once, and a throwing getter becomes an error gap, not a leaked message*. Renderer-free install: `scripts/consumer-check.mjs` (offline install, zero packages besides this one) |
 | SA-07 | Baseline | test/relocation.test.js (14): *ambiguous case written first: two exact copies are listed for review, never chosen*, *a single exact match stays a candidate with deterministic code point offsets*, *surrounding text appears only when requested and stays within maxContextChars code points*, *candidate lists are bounded and truncation is explicit*, *same revision never relocates: verified or conflict, no candidates*, *confirmation is a separate explicit step that re-verifies the exact text*, *a score or a forged verified flag never upgrades a candidate*, *confirmation is rejected after a second revision*, *mismatched coordinates, quote, scope, context or source anchor are rejected without leaking data*, *malformed options and anchors are rejected before any output*, *inputs stay frozen and unchanged; results do not alias them*, *property: relocation agrees with resolve and a brute-force code point oracle (seeded, 300 cases)*. Review regressions: *returned context is all four fields or none*, *inherited fields never pass confirmation, and each field is read once* |
-| Packaging | Pass | test/package.test.js (3): *every export has a JavaScript file and a declaration file, and both are packed*, *the lockfile resolves only from the public npm registry*, *packed sources and docs contain no absolute local paths or file URLs* |
+| SA-08, SA-12 | Pass | test/coverage.test.js (6), test/ocr.test.js: *OCR can reveal a duplicate; invalidations are append-only and do not reactivate prior decisions*, *an OCR confidence change alone invalidates a complete decision even with identical text* |
+| SA-09, SA-13 | Pass | test/glyph.test.js (3), test/layout.test.js: *a vertical run is centered on its origin…*, *every cell of a mixed Chinese and English table…*, *letter spacing and merged runs still decline precision…*, *painted ink of single characters stays inside its highlight…* |
+| SA-10 | Pass | test/ocr.test.js (4) |
+| SA-11 | Pass | test/span.test.js (3) |
+| SA-14 | Pass, in a browser | `scripts/review-check.mjs`: *playground*, *playground-svg* |
+| SA-15 | Pass | test/review-host.test.js (15), test/layout.test.js (8). In a browser: `scripts/review-check.mjs`, `scripts/overlay-error.mjs` |
+| Packaging | Pass | test/package.test.js (4): *every export has a JavaScript file and a declaration file, and both are packed*, *the lockfile resolves only from the public npm registry*, *packed sources and docs contain no absolute local paths or file URLs*, *README install command names the current packed version* |
 
 Independent oracles: SA-01/SA-03 and SA-07 compare against brute-force matching on code point arrays; SA-05 against native UTF-16 string slicing and, for quote-only import with context, a brute-force code point search; SA-06 against PDF.js's own `PageViewport.convertToViewportPoint` and a hand-derived rotation formula.
 

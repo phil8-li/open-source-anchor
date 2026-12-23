@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF review reference · Open Source Anchor</title>
+  <meta name="description" content="Reference integration: review a quotation in synthetic PDF files, with saved decisions, coverage and recovery. Runs locally.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/demo/assets/palette.css">
+  <link rel="stylesheet" href="/demo/assets/tokens.css">
+  <link rel="stylesheet" href="/demo/style.css">
+  <link rel="stylesheet" href="/demo/review/review.css">
+  <script type="importmap">{"imports": {
+    "open-source-anchor": "/index.js",
+    "open-source-anchor/pdf": "/pdf.js",
+    "open-source-anchor/ocr": "/ocr.js",
+    "open-source-anchor/viewer": "/viewer.js",
+    "pdfjs-dist/legacy/build/pdf.mjs": "/pdfjs/legacy/build/pdf.mjs"
+  }}</script>
+  <script type="module" src="/demo/review/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap line">
+      <strong class="brand"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-content-quote"/></svg>Open Source Anchor</strong>
+      <span class="local"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-lock"/></svg>Local only</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro"><h1>PDF review reference</h1></div>
+    <p class="guide">Open a synthetic file and confirm where the quotation is. Decisions are saved in this browser.</p>
+    <form id="open" class="line picker">
+      <label for="file">File</label>
+      <select id="file"></select>
+      <button type="submit" id="open-file" class="primary">Open file</button>
+    </form>
+    <p id="status" role="status" aria-atomic="true"></p>
+    <noscript>This interactive example requires JavaScript.</noscript>
+
+    <section id="recovery" class="panel review" aria-labelledby="recovery-title" hidden>
+      <h2 id="recovery-title" tabindex="-1"></h2>
+      <p id="recovery-text"></p>
+      <form id="password-form" class="password" autocomplete="off" hidden>
+        <label for="password">Password</label>
+        <!-- No name attribute: the value can never be part of a form submission or an address. -->
+        <input id="password" type="password" autocomplete="off" aria-describedby="password-help">
+        <button type="submit" class="primary">Open with password</button>
+        <p id="password-help" class="meta">Used once to open this file. It is not saved.</p>
+      </form>
+      <button type="button" id="recover" hidden></button>
+    </section>
+
+    <div id="workspace" hidden>
+      <section class="panel next" aria-labelledby="next-title">
+        <div>
+          <h2 id="next-title">Next step</h2>
+          <p id="next-text"></p>
+        </div>
+        <button type="button" id="next" class="primary" aria-describedby="next-text"></button>
+      </section>
+      <div class="split">
+        <section class="panel viewer" aria-labelledby="file-title">
+          <div class="line toolbar">
+            <h2 id="file-title"></h2>
+            <div id="pages" role="group" aria-label="Page shown"></div>
+          </div>
+          <figure>
+            <div id="paper" role="img"></div>
+            <figcaption id="position"></figcaption>
+          </figure>
+          <details class="page-text"><summary>Text of this page</summary><p id="page-text"></p></details>
+        </section>
+        <section class="panel review" aria-labelledby="review-title">
+          <h2 id="review-title">Quotation</h2>
+          <blockquote id="quote"></blockquote>
+          <dl class="facts">
+            <div id="occurrence"><dt>This occurrence</dt><dd></dd></div>
+            <div id="document"><dt>Whole document</dt><dd></dd></div>
+          </dl>
+          <fieldset id="comparison">
+            <legend id="count"></legend>
+            <div id="candidates"></div>
+          </fieldset>
+          <div class="actions">
+            <button type="button" id="confirm">Confirm this match</button>
+            <button type="button" id="reject">Reject all</button>
+            <button type="button" id="reopen">Review again</button>
+          </div>
+          <details>
+            <summary>Saved record</summary>
+            <pre id="record" tabindex="0" role="region" aria-label="Saved record as JSON"></pre>
+            <button type="button" id="discard">Delete saved review</button>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap line">
+    <span>Synthetic files and simulated OCR · No uploads</span>
+    <span><a href="/demo/">Guided playground</a> · <a href="/demo/assets/NOTICES.txt">Design &amp; icon licenses</a> · <a href="/fixtures/OFL.txt">Font license</a></span>
+  </footer>
+</body>
+</html>

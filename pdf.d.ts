@@ -29,6 +29,8 @@ export interface PdfPageLike {
   view: readonly number[]
   userUnit?: number
   rotate?: number
+  /** PDF.js font registry. A font that failed to load is stored as a string. */
+  commonObjs?: {has(id: string): boolean; get(id: string): unknown}
   getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
 }
@@ -55,6 +57,11 @@ export type ExtractedPage = {
   /** Displayed size in points after /Rotate. */
   size: PdfPageSize
   status: 'extracted'
+  /**
+   * Present only when the page shows text in a font PDF.js could not load (often a Chinese font that needs `cMapUrl`).
+   * PDF.js drops those characters, so `text` is not the whole page: the page is uncertain and coverage is partial.
+   */
+  incompleteText?: true
   text: string
   spans: PdfSpan[]
 }
@@ -114,7 +121,8 @@ export function loadPdfJs(): Promise<PdfJsLike>
  * Open PDF bytes with PDF.js, extract, then destroy. Any Uint8Array works, including a Node.js Buffer; the bytes are
  * copied into a private plain Uint8Array. Rejects with 'invalid PDF data', 'invalid options',
  * 'pdfjs-dist is not installed', 'pdfjs-dist failed to load', 'invalid PDF' (malformed, encrypted, no pages, or any
- * PDF.js error) or 'page limit exceeded'.
+ * PDF.js error) or 'page limit exceeded'. To ask for a password, open the file with PDF.js yourself and pass the document
+ * to extractPdf(): see docs/INTEGRATION.md.
  */
 export function extractPdfBytes(data: Uint8Array, options?: ExtractOptions): Promise<PdfExtraction>
 /** Extract from a loaded PDF.js document. Rejects with 'invalid options', 'invalid PDF document' or 'page limit exceeded'. */

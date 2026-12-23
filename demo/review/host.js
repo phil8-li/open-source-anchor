@@ -1,0 +1,208 @@
+// Reference host for reviewing a quotation in a PDF. It uses the public entry points of open-source-anchor only and has
+// no DOM code. Copy it and change it: identity, storage, permissions and OCR quality belong to your product.
+import {confirmPdfRelocation, extractPdf, relocatePdf, revalidatePdfConfirmation} from 'open-source-anchor/pdf'
+import {applyOcrResults} from 'open-source-anchor/ocr'
+import {overlayRects} from 'open-source-anchor/viewer'
+
+const FORMAT = 1
+const recovery = (problem, nextAction) => ({status: 'recovery', problem, nextAction})
+
+/**
+ * Open PDF bytes with a PDF.js module the host already loaded, extract, then release PDF.js.
+ * Returns {status: 'ready', extraction, substitutedFontPages, visited} or
+ * {status: 'recovery', problem, nextAction}. A PDF.js message is never returned, because it can quote the file.
+ *
+ * The password is an argument of this one call. It goes to PDF.js and nowhere else: it is not in the result, in an
+ * error or in any variable that outlives the call. PDF.js drops its copy when the task is destroyed.
+ *
+ * @param {object} input
+ * @param {object} input.pdfjs PDF.js module
+ * @param {Uint8Array} input.bytes copied, because PDF.js detaches the buffer it receives
+ * @param {string} [input.password]
+ * @param {object} [input.assets] cMapUrl, cMapPacked and standardFontDataUrl. Without the character maps many Chinese,
+ *   Japanese and Korean fonts cannot be read; those pages then carry `incompleteText` and coverage stays partial.
+ * @param {(document: object) => Promise<unknown>} [input.visit] runs while the document is open, for example to render
+ */
+export async function openPdf({pdfjs, bytes, password, assets = {}, visit}) {
+  if (!pdfjs) return recovery('readerMissing', 'installReader')
+  if (!(bytes instanceof Uint8Array) || !bytes.byteLength) return recovery('emptyFile', 'chooseAnotherFile')
+  let task
+  try {
+    task = pdfjs.getDocument({...assets, data: Uint8Array.from(bytes), isEvalSupported: false, verbosity: 0,
+      ...(password ? {password} : {})})
+    const document = await task.promise
+    const extraction = await extractPdf(document)
+    const substitutedFontPages = []
+    for (let page = 1; page <= document.numPages; page++) {
+      if (await hasSubstitutedFont(await document.getPage(page))) substitutedFontPages.push(page)
+    }
+    return {status: 'ready', extraction, substitutedFontPages, visited: await visit?.(document)}
+  } catch (error) {
+    if (error?.name === 'PasswordException') {
+      return error.code === 2 ? recovery('passwordIncorrect', 'enterPassword') : recovery('passwordRequired', 'enterPassword')
+    }
+    if (error?.name === 'InvalidPDFException') return recovery('damagedFile', 'chooseAnotherFile')
+    return recovery('unsupportedFile', 'chooseAnotherFile') // for example an unknown encryption method
+  } finally {
+    await task?.destroy().catch(() => {})
+  }
+}
+
+/** True when PDF.js draws the page with a font the file names but does not embed. Glyph shapes are then a substitute. */
+async function hasSubstitutedFont(page) {
+  try {
+    const {fnArray, argsArray} = await page.getOperatorList()
+    return fnArray.some((fn, i) => fn === 37 && page.commonObjs.get(argsArray[i][0])?.missingFile === true)
+  } catch { return true } // unknown counts as approximate
+}
+
+/** Stored text to record. Null when nothing is stored; throws for a record this code cannot read. */
+function parse(stored) {
+  if (stored === undefined || stored === null) return null
+  const record = JSON.parse(stored)
+  if (record?.format !== FORMAT || !Number.isSafeInteger(record.revision) || !Array.isArray(record.history)) throw Error('unreadable')
+  relocatePdf(record.reference, record.extraction, record.document) // checks the stored extraction and its fingerprint
+  return record
+}
+
+/** Append to the history. Nothing is edited or removed, so an old approval cannot come back. */
+const append = (record, entry) => ({...record, revision: record.revision + 1,
+  history: [...record.history, {sequence: record.history.length + 1, ...entry}]})
+
+/** Same text, but page geometry is not part of the fingerprint: take it from the file and keep the saved OCR text. */
+const keepOcr = (stored, opened) => ({...opened, extractionId: stored.extractionId, needsExtraction: stored.needsExtraction,
+  pages: opened.pages.map((page, i) => {
+    const old = stored.pages[i]
+    return old.ocr ? {...old, label: page.label, rotation: page.rotation, view: page.view, userUnit: page.userUnit, size: page.size} : page
+  })})
+
+/** Give a record another extraction. A confirmation that no longer holds is invalidated in the same write. */
+function withExtraction(record, changes) {
+  const next = {...record, ...changes}
+  const last = record.history.at(-1)
+  if (last?.type === 'confirmed') {
+    const check = revalidatePdfConfirmation(last.decision, next.extraction, next.document)
+    if (check.status === 'reopenReview') {
+      return append(next, {type: 'invalidated', decisionId: last.decision.anchor.decisionId, reasons: check.reasons})
+    }
+  }
+  return {...next, revision: record.revision + 1}
+}
+
+/**
+ * One review of one quotation, on storage the host supplies. `storage.update(key, change)` must be atomic across every
+ * tab and user: it calls the synchronous `change(text)` with the stored string (or null) and writes the returned string,
+ * or writes nothing for undefined. Every write names the revision the person looked at. If another write came first the
+ * result is {status: 'conflict', record}, nothing is written, and the person reviews the current record.
+ */
+export function createReview(storage, key) {
+  async function change(expected, edit) {
+    let result
+    try {
+      await storage.update(key, stored => {
+        let record
+        try { record = parse(stored) } catch {
+          result = recovery('storedReviewUnreadable', 'discardStoredReview')
+          return undefined
+        }
+        if (expected !== undefined && record?.revision !== expected) {
+          result = {status: 'conflict', record}
+          return undefined
+        }
+        result = edit(record)
+        return result.status === 'saved' ? JSON.stringify(result.record) : undefined
+      })
+    } catch { return recovery('storageUnavailable', 'retry') }
+    return result
+  }
+  const saved = record => ({status: 'saved', record})
+
+  return {
+    /** Start or resume. Reopening the same bytes keeps saved OCR; other text or another version replaces it. */
+    async open({document, reference, extraction}) {
+      // A quotation from this same version is checked with verifyPdfAnchor or resolvePdf; there is nothing to relocate.
+      if (reference.version === document.version) return recovery('sameVersion', 'chooseAnotherFile')
+      return change(undefined, record => {
+        if (!record) {
+          return saved({format: FORMAT, revision: 1, document, reference, openedExtractionId: extraction.extractionId, extraction, history: []})
+        }
+        if (record.document.scope !== document.scope || record.document.id !== document.id ||
+          JSON.stringify(record.reference) !== JSON.stringify(reference)) return recovery('wrongReview', 'chooseAnotherFile')
+        if (record.document.version === document.version && record.openedExtractionId === extraction.extractionId) {
+          const current = keepOcr(record.extraction, extraction)
+          return JSON.stringify(current) === JSON.stringify(record.extraction) ? {status: 'unchanged', record}
+            : saved(withExtraction(record, {extraction: current}))
+        }
+        return saved(withExtraction(record, {document, extraction, openedExtractionId: extraction.extractionId}))
+      })
+    },
+    /** Read the record again without changing it. */
+    current: () => change(undefined, record => ({status: 'unchanged', record})),
+    /** Add recognized text for pages without a complete text layer. The host is responsible for its quality. */
+    addOcr: (expected, results) => change(expected, record => {
+      try {
+        return saved(withExtraction(record, {extraction: applyOcrResults(record.extraction, results)}))
+      } catch { return recovery('ocrRejected', 'retry') }
+    }),
+    /** Call only when a person chose this candidate. The check runs against the stored extraction, not the caller's. */
+    confirm: (expected, candidate) => change(expected, record => {
+      const decision = confirmPdfRelocation(record.reference, record.extraction, record.document, candidate, {humanSelected: true})
+      if (decision.status !== 'confirmed') return {status: 'reviewAgain', reasons: decision.reasons, record}
+      return saved(append(record, {type: 'confirmed', decision}))
+    }),
+    reject: expected => change(expected, record => saved(append(record, {type: 'rejected'}))),
+    /** Withdraw the last decision so a person can choose again. */
+    reopen: expected => change(expected, record => saved(append(record, {type: 'reopened'}))),
+    /** The only way to drop a record that cannot be read. The person asks for it. */
+    async discard() {
+      try {
+        await storage.update(key, () => null)
+        return {status: 'discarded'}
+      } catch { return recovery('storageUnavailable', 'retry') }
+    },
+  }
+}
+
+/**
+ * What to show. The selected occurrence and the whole document are separate facts:
+ * `occurrence` is about one place a person chose; `document` says which pages were read and whether that proves the
+ * quotation occurs only once. `coveragePolicyMet` is an input for the host's own permission check, not a permission.
+ */
+export function describeReview(record) {
+  const {reference, extraction, document, history} = record
+  const review = relocatePdf(reference, extraction, document, {includeContext: true, maxContextChars: 60})
+  const last = history.at(-1)
+  const candidates = review.candidates ?? []
+  let occurrence = {status: candidates.length ? 'needsChoice' : 'noMatch'}
+  if (last?.type === 'confirmed') {
+    const check = revalidatePdfConfirmation(last.decision, extraction, document)
+    occurrence = check.status === 'valid' ? {status: 'confirmed', anchor: check.anchor} : {status: 'reopened', reasons: check.reasons}
+  } else if (last?.type === 'invalidated') occurrence = {status: 'reopened', reasons: last.reasons}
+  else if (last?.type === 'rejected') occurrence = {status: 'rejected'}
+
+  const incompletePages = extraction.pages.filter(page => page.incompleteText).map(page => page.page)
+  const unread = [...new Set([...review.missingPages, ...review.uncertainPages])].sort((a, b) => a - b)
+  const whole = {coverage: review.coverage, pageCount: review.pageCount, readPages: review.pageCount - unread.length,
+    missingPages: review.missingPages, uncertainPages: review.uncertainPages, incompletePages,
+    uniquenessProven: review.uniquenessProven, multipleMatches: review.multipleMatches}
+
+  const undecided = occurrence.status === 'needsChoice' || occurrence.status === 'reopened'
+  let nextAction = {kind: 'none'}
+  if (undecided && candidates.length) nextAction = {kind: 'chooseMatch'}
+  else if (occurrence.status !== 'rejected' && unread.length) nextAction = {kind: 'readPage', page: unread[0]}
+  else if (occurrence.status === 'rejected') nextAction = {kind: 'reopen'}
+  else if (occurrence.status !== 'confirmed') nextAction = {kind: 'chooseAnotherFile'}
+  return {revision: record.revision, occurrence, document: whole, candidates, moreCandidates: Boolean(review.truncated), nextAction,
+    coveragePolicyMet: occurrence.status === 'confirmed' && review.coverage === 'complete'}
+}
+
+/**
+ * Rectangles for one occurrence, in points of the displayed page. The position comes from the font's advance widths,
+ * never from painted pixels, so `inkMeasured` is always false. It is `approximate` when a width is unknown, when the
+ * text came from OCR line boxes, or when the page is drawn with a substitute font.
+ */
+export function describeHighlight(extraction, candidate, substitutedFontPages = []) {
+  const rects = overlayRects(extraction, candidate)
+  const approximate = !rects.length || rects.some(rect => rect.approximated) || substitutedFontPages.includes(candidate.page)
+  return {rects, position: !rects.length ? 'none' : approximate ? 'approximate' : 'advanceWidths', inkMeasured: false}
+}

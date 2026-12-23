@@ -1,22 +1,68 @@
 // PDF.js 6 OPS. Only simple 1:1 showText runs are eligible. Decline adjusted spacing,
 // TJ numbers, ligatures, reordered text and changed operator layouts rather than inventing widths.
+const SET_FONT = 37
 const SHOW_TEXT = 44
 const SPACING = [33, 34, 35] // setCharSpacing, setWordSpacing, setHScale
-export async function glyphRuns(page) {
+
+/** PDF.js resolves a font it could not load to an error string. The string is only tested, never kept or forwarded. */
+function failedFont(page, id) {
   try {
-    if (typeof page.getOperatorList !== 'function') return []
+    return page.commonObjs.has(id) && typeof page.commonObjs.get(id) === 'string'
+  } catch { return false }
+}
+
+/**
+ * Read one page's operator list.
+ * runs: one entry per text operator that paints something, or null when the operators are not simple enough to measure.
+ * lostText: text was shown in a font PDF.js could not load. PDF.js drops those characters without an error.
+ */
+export async function readOperators(page) {
+  let runs = []
+  let brokenFont = false
+  let lostText = false
+  try {
+    if (typeof page.getOperatorList !== 'function') return {runs: null, lostText}
     const {fnArray, argsArray} = await page.getOperatorList()
-    const runs = []
     for (let i = 0; i < fnArray.length; i++) {
-      if (SPACING.includes(fnArray[i])) return []
+      if (fnArray[i] === SET_FONT) brokenFont ||= failedFont(page, argsArray[i][0])
+      if (SPACING.includes(fnArray[i])) runs = null
       if (fnArray[i] !== SHOW_TEXT) continue
       const glyphs = argsArray[i][0]
-      if (!Array.isArray(glyphs) || !glyphs.every(g => typeof g?.unicode === 'string' &&
-        Array.from(g.unicode).length === 1 && !g.vmetric)) return []
-      runs.push({text: glyphs.map(g => g.unicode).join(''), widths: glyphs.map(g => g.width)})
+      // A font that failed to load turns every string into no glyphs (numbers are TJ spacing).
+      if (Array.isArray(glyphs) && !glyphs.some(g => typeof g === 'object')) {
+        lostText ||= brokenFont
+        continue
+      }
+      if (!runs) continue
+      if (!Array.isArray(glyphs) || !glyphs.every(g => typeof g?.unicode === 'string' && Array.from(g.unicode).length === 1)) {
+        runs = null
+        continue
+      }
+      const vertical = glyphs.every(g => Array.isArray(g.vmetric))
+      if (!vertical && glyphs.some(g => g.vmetric)) runs = null
+      else runs.push({text: glyphs.map(g => g.unicode).join(''), vertical,
+        widths: glyphs.map(g => (vertical ? Math.abs(g.vmetric[0]) : g.width))})
     }
-    return runs
-  } catch { return [] } // an unavailable optional metric is not a text extraction failure
+    return {runs, lostText}
+  } catch { return {runs: null, lostText} } // an unavailable optional metric is not a text extraction failure
+}
+
+/**
+ * Pair text items with operator runs, in order. PDF.js adds white-space items for the gap between two runs (table
+ * cells, columns); those have no operator. Any other difference declines the whole page.
+ */
+export function alignRuns(items, runs) {
+  const none = items.map(() => null)
+  if (!runs) return none
+  const drawn = runs.filter(run => run.text.trim())
+  let next = 0
+  const paired = items.map(({str, dir}) => {
+    if (!str.trim()) return Array.from(str).length === 1 ? [1] : null // one character fills its whole gap
+    const run = drawn[next++]
+    if (run?.text !== str) next = Infinity
+    return run && dir === (run.vertical ? 'ttb' : 'ltr') ? run.widths : null
+  })
+  return next === drawn.length ? paired : none
 }
 
 export function advancesFor(values, count) {

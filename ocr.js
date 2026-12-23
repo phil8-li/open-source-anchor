@@ -16,7 +16,7 @@ function transcribe(map, input, seen) {
     !Array.isArray(ambiguities) || !Array.isArray(spans)) reject()
   seen.add(page)
   const previous = map.pages[page - 1]
-  if (!previous?.view || (previous.status !== 'needsExtraction' && !previous.ocr) || previous.reason === 'limit') reject()
+  if (!previous?.view || (previous.status !== 'needsExtraction' && !previous.ocr && !previous.incompleteText) || previous.reason === 'limit') reject()
   const flags = Array.from(ambiguities)
   if (!flags.every(isText)) reject()
   let last = 0
@@ -35,7 +35,7 @@ function transcribe(map, input, seen) {
     }
     return {start, end, confidence}
   })
-  const {reason, ...base} = previous
+  const {reason, incompleteText, ...base} = previous
   map.pages[page - 1] = {...base, status: 'extracted', text, spans: geometry,
     ocr: {text, confidence, spans: readings, ambiguities: flags}}
 }

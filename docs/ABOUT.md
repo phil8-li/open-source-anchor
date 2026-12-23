@@ -5,7 +5,7 @@ This library distinguishes an exact local match from a claim about the entire ex
 MIT-licensed ESM reference implementation, not a document store, OCR service or automatic citation repairer.
 
 The [example](../example.mjs) runs without a browser. The [review desk](../demo/index.html) uses only invented
-field notes; [bilingual scan data](../fixtures/scan.js) retains ambiguous characters rather than guessing them.
+field notes; the [reference integration](INTEGRATION.md) uses invented records; [bilingual scan data](../fixtures/scan.js) retains ambiguous characters rather than guessing them.
 No uploaded files, telemetry or server-side rendering are required. Keep sensitive quotes out of logs.
 
 See the [entry points](../README.md#entry-points), [design](ARCHITECTURE.md), [limitations](ROADMAP.md),

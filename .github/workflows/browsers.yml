@@ -1,0 +1,43 @@
+name: browsers
+
+# Runs the demo pages in real browser engines. Separate from ci.yml, so a browser download problem never hides a test result.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    name: ${{ matrix.browser }} on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Browser tools (outside the repository)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browsers" --no-audit --no-fund playwright@1.53.0 axe-core@4.10.3
+          cd "$RUNNER_TEMP/browsers" && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Keyboard, focus, axe and recovery checks on both demo pages
+        run: >
+          node scripts/review-check.mjs --playwright "$RUNNER_TEMP/browsers" --browsers ${{ matrix.browser }}
+          --shots "$RUNNER_TEMP/out/shots" --out "$RUNNER_TEMP/out/review-check.json"
+      - name: Highlight against painted ink
+        run: >
+          node scripts/overlay-error.mjs --playwright "$RUNNER_TEMP/browsers" --browsers ${{ matrix.browser }}
+          --out "$RUNNER_TEMP/out/overlay.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-${{ matrix.browser }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30

@@ -54,7 +54,7 @@ Result on 2026-12-23, macOS arm64:
 
 Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script does the same.
 
-[`browsers.yml`](../.github/workflows/browsers.yml) runs both scripts for each pull request, apart from the test matrix.
+[`browsers.yml`](https://github.com/phil8-li/open-source-anchor/blob/main/.github/workflows/browsers.yml) runs both scripts for each pull request, apart from the test matrix.
 Result on 2026-12-23, GitHub Actions, ubuntu-24.04, run 51370032743:
 
 | Browser | Result |

@@ -87,3 +87,12 @@ test('a serialized PDF anchor cannot become an unqualified verified result via r
   const duplicate = await textMap(scan.pages[0].text, 'Synthetic')
   assert.equal(pdf.resolvePdf(saved, duplicate, id).status, 'reopenReview')
 })
+
+test('PDF evidence survives W3C JSON round-trip and never becomes valid on a new source version', async () => {
+  const {toSpecificResource, fromSpecificResource} = await import('../w3c.js')
+  const source = pdf.pdfSource(scan, id)
+  const options = {resources: ['urn:page:1', 'urn:page:2']}
+  const target = JSON.parse(JSON.stringify(toSpecificResource(local.anchor, source, options)))
+  assert.deepEqual(fromSpecificResource(target, source, options).anchor, local.anchor)
+  assert.equal(fromSpecificResource(target, {...source, version: '3'}, options).status, 'conflict')
+})

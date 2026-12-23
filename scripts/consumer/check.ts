@@ -90,3 +90,23 @@ function reviewPdf(extraction: PdfExtraction): void {
   }
 }
 void reviewPdf
+
+import {anchorSpan, resolveSpan} from 'open-source-anchor'
+import {fromRangeSelector, toRangeSelector} from 'open-source-anchor/w3c'
+import {DecisionLog} from 'open-source-anchor/pdf'
+import {applyOcrResults, createOcrAdapter} from 'open-source-anchor/ocr'
+import {overlayRects} from 'open-source-anchor/viewer'
+const selection = anchorSpan(doc, {start: {page: 1, offset: 0}, end: {page: 1, offset: 1}})
+const exported = toSpecificResource(selection, doc, {resources, graphemeSafe: true})
+const imported = fromSpecificResource(exported, doc, {resources})
+if (imported.status === 'anchored') resolveSpan(imported.span, doc)
+fromRangeSelector(toRangeSelector(ref, doc, {resources}), doc, {resources})
+const rec = {page: 1, text: 'Example', confidence: 0.5, spans: [], ambiguities: ['unclear']}
+const adapter = createOcrAdapter(() => rec)
+void adapter
+function checkOcr(map: PdfExtraction): void {
+  const corrected = applyOcrResults(map, [rec])
+  overlayRects(corrected, ref)
+  new DecisionLog().evaluate(corrected, {scope: 'demo', id: 'report', version: '1'})
+}
+void checkOcr

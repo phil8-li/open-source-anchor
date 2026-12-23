@@ -1,4 +1,4 @@
-import type {Anchor, Source} from './index.js'
+import type {Anchor, AnchorSpan, Source} from './index.js'
 
 /**
  * Unit of TextPositionSelector numbers. 'code-point' is the W3C Web Annotation rule and equals core offsets.
@@ -69,6 +69,7 @@ export interface ExportedSpecificResource {
 
 /** Options are plain objects; inherited and unknown keys throw 'invalid options'. */
 export type ToSpecificResourceOptions = {
+  graphemeSafe?: boolean
   /** Distinct IRIs, one per physical page of this revision, in page order. */
   resources: readonly string[]
   unit?: CoordinateUnit
@@ -97,6 +98,7 @@ export function toCodePointOffset(text: string, utf16Offset: number): number
  * Describe a verified anchor as a SpecificResource. Throws 'invalid document', 'wrong document', 'invalid anchor',
  * 'invalid unit', 'invalid options', 'invalid resources', 'version mismatch' or 'stale anchor'.
  */
+export function toSpecificResource(ref: AnchorSpan, doc: Source, options: ToSpecificResourceOptions): ResourceList
 export function toSpecificResource(ref: Anchor, doc: Source, options: ToSpecificResourceOptions): ExportedSpecificResource
 /**
  * Read a SpecificResource (or a one-element target array, typically parsed JSON) back into an anchor.
@@ -106,4 +108,18 @@ export function toSpecificResource(ref: Anchor, doc: Source, options: ToSpecific
  * 'unsupported selector', 'selector spans resources', 'unknown resource', 'page mismatch', 'invalid coordinates' or
  * 'invalid range'.
  */
+export function fromSpecificResource(target: ResourceList, doc: Source, options: FromSpecificResourceOptions): SpanResult
 export function fromSpecificResource(target: unknown, doc: Source, options: FromSpecificResourceOptions): SelectorResult
+export type ResourceList = {type: 'List'; total: number; items: ExportedSpecificResource[]; lossy: false; warnings: []}
+export type Unsupported = {status: 'unsupported'; lossy: true; warnings: string[]}
+export type SpanResult = Unsupported | ({lossy: false; warnings: []} & ({status: 'anchored'; span: AnchorSpan} | {status: 'conflict'}))
+export interface RangeTarget {
+  type: 'SpecificResource'
+  source: string
+  selector: {type: 'RangeSelector'; startSelector: TextPositionSelector; endSelector: TextPositionSelector}
+  lossy: true
+  warnings: string[]
+}
+export function toRangeSelector(ref: Anchor | AnchorSpan, doc: Source, options: ToSpecificResourceOptions): RangeTarget | Unsupported
+export function fromRangeSelector(target: unknown, doc: Source, options: FromSpecificResourceOptions):
+  Unsupported | (SelectorResult & {lossy: true; warnings: string[]})

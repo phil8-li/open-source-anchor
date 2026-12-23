@@ -53,19 +53,26 @@ function contentStream(page) {
  * @param {number} [spec.rotate] default /Rotate for every page (any multiple of 90 is written as given)
  * @param {number[]} [spec.mediaBox] default MediaBox
  * @param {number[]} [spec.cropBox] default CropBox (omitted when undefined)
+ * @param {Record<string,number>} [spec.widths] ASCII glyph widths in thousandths of an em
+ * @param {{width:number, height:number, hex:string}} [spec.raster] grayscale image, two hex digits per sample
  * @param {boolean} [spec.labels] add /PageLabels: roman numerals for page 1, decimals from page 2
  * @returns {Uint8Array}
  */
-export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, labels = false}) {
+export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, widths, raster, labels = false}) {
   if (!Array.isArray(pages) || pages.length < 1 || pages.length > 100) throw new TypeError('pages must hold 1 to 100 pages')
   const objects = [] // objects[n-1] is the body of object n
   const add = body => (objects.push(body), objects.length)
   const reserve = () => add(null)
   const catalog = reserve()
   const pageTree = reserve()
-  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
-  const hex = '00FFFF00>'
-  const image = add(`<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray ` +
+  const metrics = widths ? '/FirstChar 32 /LastChar 126 /Widths [' +
+    Array.from({length: 95}, (_, i) => num(widths[String.fromCharCode(i + 32)] ?? 500)).join(' ') + ']' : ''
+  const font = add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding ${metrics} >>`)
+  const {width, height, hex: samples} = raster ?? {width: 2, height: 2, hex: '00FFFF00'}
+  if (![width, height].every(n => Number.isSafeInteger(n) && n > 0) || !/^[\da-f]+$/i.test(samples) ||
+    samples.length !== 2 * width * height) throw new Error('invalid raster')
+  const hex = samples + '>'
+  const image = add(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray ` +
     `/BitsPerComponent 8 /Filter /ASCIIHexDecode /Length ${hex.length} >>\nstream\n${hex}\nendstream`)
   const kids = []
   for (const page of pages) {
@@ -78,6 +85,7 @@ export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, lab
     const resources = `/Font << /F1 ${font} 0 R >>` + (page.image ? ` /XObject << /Im1 ${image} 0 R >>` : '')
     kids.push(add(`<< /Type /Page /Parent ${pageTree} 0 R /MediaBox [${media.map(num).join(' ')}]` +
       (crop ? ` /CropBox [${box(crop, 'cropBox').map(num).join(' ')}]` : '') +
+      (page.userUnit ? ` /UserUnit ${num(page.userUnit)}` : '') +
       (turn ? ` /Rotate ${turn}` : '') +
       ` /Resources << ${resources} >> /Contents ${stream} 0 R >>`))
   }
@@ -85,7 +93,7 @@ export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, lab
     (labels ? ' /PageLabels << /Nums [0 << /S /r >> 1 << /S /D >>] >>' : '') + ' >>'
   objects[pageTree - 1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`
 
-  let out = '%PDF-1.4\n'
+  let out = pages.some(page => page.userUnit) ? '%PDF-1.6\n' : '%PDF-1.4\n'
   const offsets = []
   objects.forEach((body, i) => {
     offsets.push(out.length)

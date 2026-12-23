@@ -7,8 +7,8 @@ const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'
 const pkg = JSON.parse(read('package.json'))
 
 test('every export has a JavaScript file and a declaration file, and both are packed', () => {
-  assert.deepEqual(Object.keys(pkg.exports), ['.', './w3c', './pdf', './package.json'])
-  for (const key of ['.', './w3c', './pdf']) {
+  assert.deepEqual(Object.keys(pkg.exports), ['.', './w3c', './pdf', './ocr', './viewer', './react', './package.json'])
+  for (const key of ['.', './w3c', './pdf', './ocr', './viewer', './react']) {
     const {types, default: js} = pkg.exports[key]
     for (const file of [types, js]) {
       assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `${file} exists`)
@@ -18,6 +18,7 @@ test('every export has a JavaScript file and a declaration file, and both are pa
   for (const file of ['relocation.js', 'internal', 'fixtures', 'docs', 'example.mjs', 'THIRD_PARTY_NOTICES.md']) {
     assert.ok(pkg.files.includes(file), `${file} is packed`)
   }
+  assert.deepEqual(pkg.peerDependenciesMeta, {'pdfjs-dist': {optional: true}, react: {optional: true}})
   assert.equal(pkg.private, true, 'the private flag still prevents accidental publication')
   assert.equal(pkg.license, 'MIT')
   assert.match(read('LICENSE'), /^MIT License\n\nCopyright \(c\) 2026 phil8-li\n/)

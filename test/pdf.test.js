@@ -82,7 +82,7 @@ test('extraction map: physical pages, labels, code point spans and deterministic
   assert.ok(data.every(byte => byte >= 0x0a && byte < 0x7f), 'the fixture is plain ASCII')
 })
 
-test('the same occurrence highlights identically at 0, 90, 180 and 270 degrees', async () => {
+test('legacy uniform mode: the same occurrence highlights identically at 0, 90, 180 and 270 degrees', async () => {
   const range = {page: 2, start: SECOND, end: SECOND + QUOTE.length}
   // Uniform split of the item advance by code point (documented approximation), from the fixture's own numbers.
   const advance = 251.328 / 42
@@ -91,7 +91,7 @@ test('the same occurrence highlights identically at 0, 90, 180 and 270 degrees',
   let baseMap
   for (const rotation of ROTATIONS) {
     const data = twoPagePdf({rotate: rotation})
-    const ext = await extractPdfBytes(data)
+    const ext = await extractPdfBytes(data, {glyphMetrics: false})
     assert.equal(ext.pages[1].rotation, rotation)
     baseMap ??= ext.pages[1]
     assert.equal(ext.pages[1].text, baseMap.text, 'the extraction map text does not depend on /Rotate')
@@ -268,7 +268,7 @@ test('optional dependency: pdfjs-dist is a dev and optional peer dependency only
   assert.equal(pkg.optionalDependencies, undefined)
   assert.ok(pkg.devDependencies['pdfjs-dist'])
   assert.ok(pkg.peerDependencies['pdfjs-dist'])
-  assert.deepEqual(pkg.peerDependenciesMeta, {'pdfjs-dist': {optional: true}})
+  assert.deepEqual(pkg.peerDependenciesMeta, {'pdfjs-dist': {optional: true}, react: {optional: true}})
   for (const file of ['index.js', 'relocation.js', 'w3c.js', 'internal/text.js', 'fixtures/synthetic-pdf.js']) {
     assert.ok(!readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').includes('pdfjs'), `${file} must not touch pdfjs`)
   }

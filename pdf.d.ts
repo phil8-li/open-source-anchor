@@ -1,4 +1,4 @@
-import type {Anchor, Range, ResolveResult, Source} from './index.js'
+import type {Anchor, RelocateOptions, RelocationReview, RelocationCandidate, Range, ResolveResult, Source} from './index.js'
 
 export type Rotation = 0 | 90 | 180 | 270
 /** Axis-aligned box in PDF user space (points, origin bottom-left, before /Rotate). */
@@ -72,6 +72,7 @@ export type UnextractedPage = {
 }
 export type PdfPageMap = ExtractedPage | UnextractedPage
 export type PdfExtraction = {
+  extractionId: string
   pageCount: number
   /** True when maxPages stopped extraction early. */
   truncated: boolean
@@ -117,6 +118,7 @@ export function pdfSource(extraction: PdfExtraction, identity: PdfIdentity): Sou
  * resolve() that returns needsExtraction instead of concluding from pages without text. Throws 'invalid extraction',
  * 'invalid document', 'wrong document' or 'invalid anchor'.
  */
+export function resolvePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
 export function resolvePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity): ResolveResult | NeedsExtraction
 /**
  * Boxes for a code point range. Every output number is finite: a view or quad coordinate past the largest PDF real
@@ -124,3 +126,29 @@ export function resolvePdf(ref: Anchor, extraction: PdfExtraction, identity: Pdf
  * 'invalid range'.
  */
 export function highlight(extraction: PdfExtraction, range: Range): Highlight | NeedsExtraction
+
+export type PdfCoverage = {
+  readonly extractionId: string
+  readonly pageCount: number
+  readonly coverage: 'partial' | 'complete'
+  readonly missingPages: readonly number[]
+  readonly uniquenessProven: boolean
+  readonly multipleMatches: boolean
+}
+export type PdfCandidate = Readonly<RelocationCandidate & PdfCoverage & {quote: string; candidateId: string}>
+export type PdfReview = Readonly<Omit<RelocationReview, 'status' | 'candidates'> & PdfCoverage & {
+  status: RelocationReview['status'] | 'needsExtraction'; candidates: readonly PdfCandidate[]
+}>
+export type PdfAnchor = Readonly<Anchor & PdfCoverage & {decisionId: string}>
+export type PdfConfirmation = PdfCoverage & {readonly status: 'confirmed'; readonly anchor: PdfAnchor}
+export type ReviewReason = 'humanSelectionRequired' | 'sourceRevisionChanged' | 'wrongDocument' | 'truncatedPages' |
+  'extractionChanged' | 'coverageChanged' | 'duplicateQuoteRevealed' | 'staleCandidate'
+export type ReopenReview = {readonly status: 'reopenReview'; readonly reasons: readonly ReviewReason[]}
+export type PdfValidation = ReopenReview | (PdfCoverage & {readonly status: 'valid'; readonly anchor: PdfAnchor})
+export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview
+export function confirmPdfRelocation(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfCandidate,
+  action: {humanSelected: true}): PdfConfirmation | ReopenReview
+export function revalidatePdfConfirmation(decision: PdfConfirmation, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
+export function serializePdfAnchor(anchor: PdfAnchor): string
+export function deserializePdfAnchor(json: string): PdfAnchor
+export function verifyPdfAnchor(anchor: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation

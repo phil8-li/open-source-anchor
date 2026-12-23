@@ -6,9 +6,11 @@
 //   pdf         PDF user space in points, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
-import {resolve} from './index.js'
+import {confirmRelocation, relocate, resolve} from './index.js'
+import {candidateId, decisionId, fingerprint, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
+export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, fail, intWithin, isObject, isRecord, isSafeInteger, isWellFormedString, keysWithin, ownFields,
+  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isWellFormedString, keysWithin, ownFields,
   readAnchor, readOptions, readSource,
 } from './internal/text.js'
 
@@ -212,8 +214,9 @@ export async function extractPdf(pdfDocument, options) {
     const label = labels ? labels[page - 1] : null
     pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(pdfDocument, page, label, maxCharsPerPage))
   }
-  return {pageCount, truncated: pageCount > maxPages, needsExtraction: pages.filter(p => p.status !== 'extracted')
+  const extraction = {pageCount, truncated: pageCount > maxPages, needsExtraction: pages.filter(p => p.status !== 'extracted')
     .map(p => p.page), pages}
+  return {...extraction, extractionId: fingerprint(extraction)}
 }
 
 /**
@@ -235,11 +238,11 @@ function readExtraction(extraction) {
         ? ROTATIONS.includes(rotation) && view !== null && text.trim().length > 0
         : REASONS.includes(reason) && text === '' && spans.length === 0)
     if (!ok) fail('invalid extraction')
-    return {page, status, rotation, view, text, spans}
+    return {page, status, reason, rotation, view, text, spans}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
-  return {pageCount, pages, needsExtraction: gaps}
+  return {pageCount, pages, truncated, needsExtraction: gaps}
 }
 
 /** Core Source from a read extraction and a plain {scope, id, version} identity. Throws 'invalid document'. */
@@ -259,6 +262,7 @@ export function pdfSource(extraction, identity) {
  * without a text layer, the result is {status:'needsExtraction', pages}. 'ambiguous' stays ambiguous.
  */
 export function resolvePdf(ref, extraction, identity) {
+  if (isRecord(ref) && ('decisionId' in ref || 'coverage' in ref)) return verifyPdfAnchor(ref, extraction, identity)
   const {pages, needsExtraction: gaps} = readExtraction(extraction) // includes the needsExtraction list
   const source = sourceOf(pages, identity)
   const at = readAnchor(ref, source)
@@ -333,4 +337,103 @@ export function highlight(extraction, range) {
     boxes.push({start: s, end: e, pdf, normalized, visibility: inside ? 'visible' : apart ? 'hidden' : 'partial'})
   }
   return {status: 'highlighted', page, rotation, size: {width: round(width, 4), height: round(height, 4)}, boxes}
+}
+
+// PDF review uses the entire page inventory, never just a flattened Source or a persisted boolean.
+function reviewInput(extraction, identity) {
+  const map = readExtraction(extraction)
+  const source = sourceOf(map.pages, identity)
+  const extractionId = fingerprint(map)
+  const inconsistent = extractionId !== extraction.extractionId
+  return {map, source, extractionId, inconsistent}
+}
+
+function coverage(input, multipleMatches, found = true) {
+  const {map, extractionId} = input
+  const missingPages = map.needsExtraction.slice()
+  const complete = !map.truncated && !missingPages.length
+  return {extractionId, pageCount: map.pageCount, coverage: complete ? 'complete' : 'partial', missingPages,
+    uniquenessProven: complete && found && !multipleMatches, multipleMatches}
+}
+
+function multiple(source, quote) {
+  let seen = false
+  for (const page of source.pages) {
+    const {starts, more} = findOccurrences(page, quote, seen ? 0 : 1)
+    if (more) return true
+    if (starts.length) seen = true
+  }
+  return false
+}
+
+export function relocatePdf(ref, extraction, identity, options) {
+  const input = reviewInput(extraction, identity)
+  if (input.inconsistent) fail('invalid extraction')
+  const at = readAnchor(ref, input.source)
+  const review = relocate(at, input.source, options)
+  const binding = coverage(input, review.status === 'ambiguous', review.candidates.length > 0)
+  // On the same revision there is no relocation candidate, and an unread page cannot establish a conflict.
+  if ((review.status === 'missing' && binding.coverage === 'partial') ||
+    (review.status === 'conflict' && binding.missingPages.includes(at.page))) review.status = 'needsExtraction'
+  const candidates = review.candidates.map(c => {
+    const choice = {...c, ...binding, quote: at.quote}
+    return {...choice, candidateId: candidateId(choice)}
+  })
+  return seal({...review, ...binding, candidates})
+}
+
+const reopen = (...reasons) => seal({status: 'reopenReview', reasons: [...new Set(reasons)]})
+function changes(previous, input, binding) {
+  const {source, map} = input
+  const reasons = []
+  if (previous.scope !== source.scope || previous.id !== source.id) return ['wrongDocument']
+  if (previous.version !== source.version) reasons.push('sourceRevisionChanged')
+  if (map.truncated || map.pageCount < previous.pageCount || map.pages.some(p => p.reason === 'limit'))
+    reasons.push('truncatedPages')
+  if (input.inconsistent || previous.extractionId !== binding.extractionId) reasons.push('extractionChanged')
+  if (previous.pageCount !== binding.pageCount || previous.coverage !== binding.coverage ||
+    JSON.stringify(previous.missingPages) !== JSON.stringify(binding.missingPages)) reasons.push('coverageChanged')
+  if (!previous.multipleMatches && binding.multipleMatches) reasons.push('duplicateQuoteRevealed')
+  if (previous.uniquenessProven !== binding.uniquenessProven || previous.multipleMatches !== binding.multipleMatches)
+    reasons.push('staleCandidate')
+  return reasons
+}
+
+/** Call only in response to an explicit human choice. A partial decision is local to the selected occurrence. */
+export function confirmPdfRelocation(ref, extraction, identity, choice, action) {
+  try {
+    const selection = ownFields(action)
+    if (!selection || selection.humanSelected !== true || !keysWithin(selection, new Set(['humanSelected'])))
+      return reopen('humanSelectionRequired')
+    const input = reviewInput(extraction, identity)
+    const at = readAnchor(ref, input.source)
+    const c = readCandidate(choice)
+    const binding = coverage(input, multiple(input.source, at.quote))
+    const reasons = changes(c, input, binding)
+    const {quote, candidateId: selected, extractionId, pageCount, coverage: state, missingPages,
+      uniquenessProven, multipleMatches, ...core} = c
+    if (quote !== at.quote || selected !== candidateId(c)) reasons.push('staleCandidate')
+    if (reasons.length) return reopen(...reasons, 'staleCandidate')
+    const local = confirmRelocation(at, input.source, core)
+    const anchor = {...local.anchor, ...binding}
+    return seal({status: 'confirmed', ...binding, anchor: {...anchor, decisionId: decisionId(anchor)}})
+  } catch { return reopen('staleCandidate') }
+}
+
+export function revalidatePdfConfirmation(decision, extraction, identity) {
+  try {
+    return verifyPdfAnchor(readDecision(decision).anchor, extraction, identity)
+  } catch { return reopen('staleCandidate') }
+}
+
+export function verifyPdfAnchor(value, extraction, identity) {
+  try {
+    const anchor = readDecisionAnchor(value)
+    const input = reviewInput(extraction, identity)
+    const binding = coverage(input, multiple(input.source, anchor.quote))
+    const reasons = changes(anchor, input, binding)
+    if (reasons.includes('wrongDocument')) return reopen(...reasons)
+    if (resolve(anchor, input.source).status !== 'verified') reasons.push('staleCandidate')
+    return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, anchor})
+  } catch { return reopen('staleCandidate') }
 }

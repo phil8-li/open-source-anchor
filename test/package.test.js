@@ -41,3 +41,7 @@ test('packed sources and docs contain no absolute local paths or file URLs', () 
     assert.ok(!/\/Users\/|\/home\/|[A-Z]:\\\\|file:\/\//.test(text), `${file} has no absolute path`)
   }
 })
+
+test('README install command names the current packed version', () => {
+  assert.ok(read('README.md').includes(`${pkg.name}-${pkg.version}.tgz`))
+})

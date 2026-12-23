@@ -7,6 +7,10 @@ Researchers reference an exact passage across revised reports. Technical writers
 ## PDF review is not plain-text search
 
 `pdfSource` substitutes empty strings for gaps. Never infer uniqueness from `relocate` on that projection.
+In particular, `resolve(decision.anchor, pdfSource(updated, identity))` can say `verified` for the
+local range even after OCR reveals a duplicate elsewhere. That is **not** a current PDF approval.
+Importing a W3C selector does not revalidate coverage either.
+
 Use `relocatePdf(ref, extraction, identity)` from `open-source-anchor/pdf`. Only after a person chooses a
 candidate call `confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})`.
 A `confirmed` result can still have `coverage: 'partial'`, `missingPages: [2]` and `uniquenessProven: false`.
@@ -35,7 +39,7 @@ npm pack
 
 `npm test` runs the PDF tests against the optional `pdfjs-dist` devDependency, so run `npm ci` first in a clone. The core needs no installation.
 
-Install the resulting tarball in a separate ESM project with npm install /absolute/path/to/open-source-anchor-0.2.0.tgz. Import using the package name. No npm registry availability is implied.
+Use the filename printed by `npm pack` in a separate ESM project, for example `npm install /absolute/path/to/open-source-anchor-0.3.0.tgz`. Import using the package name. No npm registry availability is implied.
 
 ~~~js
 import {anchor,resolve} from 'open-source-anchor'
@@ -102,8 +106,12 @@ const doc = {scope: 'demo', id: 'notes', version: '1', pages: ['pre🧭', '报�
 const span = anchorSpan(doc, {start: {page: 1, offset: 3}, end: {page: 2, offset: 2}})
 const resources = pageResources('https://example.org/notes/v1.pdf', 2)
 const list = toSpecificResource(span, doc, {resources, graphemeSafe: true})
-const back = fromSpecificResource(list, doc, {resources})
-if (back.status === 'anchored') console.log(resolveSpan(back.span, doc).status)
+const wire = JSON.parse(JSON.stringify(list))
+const back = fromSpecificResource(wire, doc, {resources})
+if (back.status === 'anchored') {
+  if ('span' in back) console.log(resolveSpan(back.span, doc).status)
+  else console.log('Single resource on page', back.anchor.page)
+}
 ~~~
 
 ## PDF geometry (SA-06)

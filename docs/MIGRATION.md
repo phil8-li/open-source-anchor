@@ -13,6 +13,8 @@
 - Glyph-aware box boundaries can move. Select `glyphMetrics: false` at extraction time for the old uniform
   split. Existing core offsets and page numbers do not change. `graphemeSafe` is opt-in on W3C export.
 - For lists, use `toSpecificResource` on `anchorSpan` and import the complete `List`. Keep the extension on
-  a PDF-specific target. Position-only RangeSelectors cannot preserve a quote or a PDF decision.
+  a PDF-specific target. When parsing JSON of unknown shape, `status === 'anchored'` can indicate a
+  single resource or a List. Narrow with `'span' in result` before using `result.span` or `result.anchor`.
+  A statically typed single `SpecificResource` still returns `SelectorResult`. Position-only RangeSelectors cannot preserve a quote or a PDF decision.
 - Use `DecisionLog` per review stream. Export its immutable entries for audit. The class has no persistence,
   user identification or authentication; the host must supply these and honor historical invalidations.

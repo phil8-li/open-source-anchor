@@ -101,15 +101,17 @@ export function toCodePointOffset(text: string, utf16Offset: number): number
 export function toSpecificResource(ref: AnchorSpan, doc: Source, options: ToSpecificResourceOptions): ResourceList
 export function toSpecificResource(ref: Anchor, doc: Source, options: ToSpecificResourceOptions): ExportedSpecificResource
 /**
- * Read a SpecificResource (or a one-element target array, typically parsed JSON) back into an anchor.
+ * Read a single target into an anchor or an ordered List into a span. For JSON of unknown shape,
+ * check status === 'anchored' and then 'span' in result before accessing the selection.
  * With a quote, any disagreement with the page is 'conflict', including a position past the page end or inside a
  * surrogate pair in the declared unit. A position alone that does not fit throws 'invalid coordinates'.
  * Throws 'invalid document', 'invalid unit', 'invalid options', 'invalid resources', 'invalid selector',
  * 'unsupported selector', 'selector spans resources', 'unknown resource', 'page mismatch', 'invalid coordinates' or
  * 'invalid range'.
  */
-export function fromSpecificResource(target: ResourceList, doc: Source, options: FromSpecificResourceOptions): SpanResult
-export function fromSpecificResource(target: unknown, doc: Source, options: FromSpecificResourceOptions): SelectorResult
+export function fromSpecificResource<const Target>(target: Target, doc: Source, options: FromSpecificResourceOptions):
+  Target extends ResourceList ? SpanResult :
+  Target extends SpecificResource | readonly [SpecificResource] ? SelectorResult : SelectorResult | SpanResult
 export type ResourceList = {type: 'List'; total: number; items: ExportedSpecificResource[]; lossy: false; warnings: []}
 export type Unsupported = {status: 'unsupported'; lossy: true; warnings: string[]}
 export type SpanResult = Unsupported | ({lossy: false; warnings: []} & ({status: 'anchored'; span: AnchorSpan} | {status: 'conflict'}))

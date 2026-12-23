@@ -15,6 +15,6 @@ consumer, [benchmarks](BENCHMARKS.md) and keyboard/mobile behavior. No version t
 - Measure complex shaping, ligatures, adjusted letter spacing and right-to-left ink. They still use the approximate split.
 - Vertical text with its own origin table (`/W2`) and rotated Latin inside vertical lines.
 - Detect text lost when PDF.js repairs a damaged page without a report.
-- Review with real screen readers, native Safari and Firefox. Run the browser checks in CI.
+- Review with real screen readers, native Safari, and Firefox on macOS and Windows.
 
 Define persistence and identity policy in the consuming product, not in the core. OCR quality is a host concern.

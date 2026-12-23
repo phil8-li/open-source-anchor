@@ -48,11 +48,20 @@ Result on 2026-12-23, macOS arm64:
 | --- | --- |
 | Chromium 138.0.7204.15 | 18 of 18 checks, 26 states without an axe violation |
 | WebKit 18.5 (Playwright) | 18 of 18 checks, 26 states without an axe violation |
-| Firefox 139 (Playwright) | **Not tested.** The browser did not start on this machine (macOS 27.2.1). |
+| Firefox 139 (Playwright) | **Not tested on macOS.** It does not start on this machine (macOS 27.2.1). See Linux below. |
 | Native Safari | **Not tested.** Playwright WebKit is not Safari. |
 | Screen readers and other assistive technology | **Not tested.** |
 
 Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script does the same.
+
+[`browsers.yml`](../.github/workflows/browsers.yml) runs both scripts for each pull request, apart from the test matrix.
+Result on 2026-12-23, GitHub Actions, ubuntu-24.04, run 51370032743:
+
+| Browser | Result |
+| --- | --- |
+| Chromium 138.0.7204.15 | 18 of 18 checks, 26 states without an axe violation |
+| Firefox 139.0 (Playwright) | 18 of 18 checks, 26 states without an axe violation |
+| WebKit 18.5 (Playwright) | 18 of 18 checks, 26 states without an axe violation |
 
 ## Regression history
 

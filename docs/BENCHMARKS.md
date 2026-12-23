@@ -27,7 +27,7 @@ Highlights use advance widths. This measures how far they are from what a reader
 two PDFs with the same layout in a browser: the adapter reads the full one, and PDF.js paints the other, in which all
 characters but one are invisible. The dark pixels are that character's ink. 8 px per point, pixels at most half white,
 so one edge is known to about 0.125 pt. Text is 12 or 16 pt. Run on 2026-12-23, macOS arm64, Chromium 138.0.7204.15 and
-WebKit 18.5, PDF.js 6.5.438. Firefox 139 did not start on this machine.
+WebKit 18.5, PDF.js 6.5.438. Firefox 139 did not start on this machine; its Linux result is below.
 
 "Ink outside" is the largest part of a character that sticks out of its rectangle on any side, in points; the values are
 the larger of the two browsers.
@@ -43,6 +43,10 @@ the larger of the two browsers.
 | Latin, not embedded | 20 | 0 / 0 / 0 | 0 / 0 / 0 | glyph |
 | Chinese, not embedded | 6 | 0.58 / 0.83 / 0.83 | 0.58 / 0.83 / 0.83 | glyph; the integration says approximate |
 | Letter spacing of 1.5 pt | 8 | 2.924 / 9.033 / 9.033 | 2.924 / 9.033 / 9.033 | uniform-fallback, approximate |
+
+On Linux (ubuntu-24.04, Chromium 138.0.7204.15, Firefox 139.0, WebKit 18.5), 0.4.0 left no ink outside for embedded text in
+all three browsers, at all rotations, in the table and in vertical text. The largest values elsewhere were 0.05 pt for Latin
+that is not embedded (Chromium only), 0.205 pt for Chinese that is not embedded, and 8.908 pt for letter spacing.
 
 A rectangle is the character's cell, so it is larger than the ink. The distance from the inline edges to the ink in 0.4.0:
 

@@ -116,4 +116,4 @@ See the [measured distance to the ink](BENCHMARKS.md#highlight-and-painted-ink).
   form with an invalid entry, for example `/OC`, so text inside that form in a font that cannot be read is not reported.
 - PDF.js does not read text inside a tiling pattern. It counts as part of the picture.
 - The example handles one quotation for each document and shows at most 10 matches; `moreCandidates` says when there are more.
-- Native Safari, Firefox and screen readers were not tested. See [verification](TESTING.md#browser-checks).
+- Native Safari and screen readers were not tested, and Firefox only on Linux. See [verification](TESTING.md#browser-checks).

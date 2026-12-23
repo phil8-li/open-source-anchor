@@ -17,8 +17,8 @@ Review focus: `internal/glyphs.js` pairs text items with operators and detects l
 storage contract and must never keep a password. Every decision there names `{reviewId, revision}`; do not go back to the number alone.
 Also: `internal/coverage.js` handles serialization, `pdf.js` owns revalidation, `ocr.js` preserves
 uncertainty, `internal/glyphs.js` rejects unsupported alignment, and `internal/span.js` enforces continuity.
-The [roadmap](ROADMAP.md) tracks remaining checks. No release or production claims. Browser checks cover Chromium 138
-and WebKit 18.5 through Playwright only.
+The [roadmap](ROADMAP.md) tracks remaining checks. No release or production claims. Browser checks run through
+Playwright only: Chromium 138 and WebKit 18.5 on macOS and Linux, Firefox 139 on Linux.
 
 `internal/glyphs.js` must follow the font as PDF.js does: every form XObject has its own `q`/`Q` stack. Do not merge the stacks again.
 

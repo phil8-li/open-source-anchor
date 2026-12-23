@@ -16,3 +16,8 @@ export async function check(data: Uint8Array): Promise<PdfExtraction> {
     await task.destroy()
   }
 }
+
+import {renderPdfPage} from 'open-source-anchor/viewer'
+export function render(page: pdfjs.PDFPageProxy, canvas: HTMLCanvasElement) {
+  return renderPdfPage(page, canvas)
+}

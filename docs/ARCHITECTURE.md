@@ -6,7 +6,7 @@
 
 anchor(source, range) validates and captures a quote. resolve(anchor, source) checks scope and source ID before resolving. A same-version check compares the exact range. Another version searches for overlapping exact occurrences and returns candidate, ambiguous or missing. No mutation. Provider version labels must identify immutable snapshots.
 
-Each page is a separate string. Physical pages start at 1. Offsets count Unicode code points, zero based, end exclusive. No normalization, OCR, grapheme conversion or cross-page match. Verification covers only that local text range. Search cost depends on the native substring implementation. Quotes may be sensitive. Never log them by default.
+Each page is a separate string. Physical pages start at 1. Offsets count Unicode code points, zero based, end exclusive. Single-page matching never normalizes text, runs OCR, converts graphemes or crosses a page boundary. Verification covers only that local text range. Search cost depends on the native substring implementation. Quotes may be sensitive. Never log them by default.
 
 ## Modules
 
@@ -15,7 +15,10 @@ Each page is a separate string. Physical pages start at 1. Offsets count Unicode
 | `index.js`, `index.d.ts` | `open-source-anchor` | `anchor`, `resolve` (SA-01..SA-04); re-exports SA-07 |
 | `relocation.js` | (root) | `relocate`, `confirmRelocation` (SA-07) |
 | `w3c.js`, `w3c.d.ts` | `open-source-anchor/w3c` | W3C selector adapter (SA-05) |
-| `pdf.js`, `pdf.d.ts` | `open-source-anchor/pdf` | PDF.js geometry adapter (SA-06) |
+| `pdf.js`, `pdf.d.ts` | `open-source-anchor/pdf` | PDF.js geometry, coverage and decisions (SA-06/08/09/12) |
+| `internal/span.js` | root | continuous page segments (SA-11) |
+| `ocr.js` | `open-source-anchor/ocr` | local transcript merge (SA-10) |
+| `viewer.js`, `react.js` | `open-source-anchor/viewer`, `open-source-anchor/react` | scaled canvas rectangles and an optional decorative React overlay |
 | `internal/text.js` | none (hidden by `exports`) | input snapshots (`readSource`, `readAnchor`, `ownFields`, `readOptions`), fixed-message errors, code point and UTF-16 helpers, bounded occurrence search |
 | `fixtures/synthetic-pdf.js` | none | synthetic PDF 1.4 writer used by tests and the example |
 
@@ -51,7 +54,9 @@ Accepted shape. Every object (target, `source` object, selectors) must be plain,
 
 Throws: `invalid document`, `invalid unit`, `invalid options`, `invalid resources`, `invalid selector` (shape, duplicates, blank `exact`, bad numbers, malformed metadata, custom prototypes), `unsupported selector` (`RangeSelector`, `XPathSelector`, `FragmentSelector`, `refinedBy`, `state`, unknown keys such as a `unit` hint, unknown `source` keys, an inline JSON-LD `@context` object), `selector spans resources` (a target array or `source` array that names more than one distinct page), `unknown resource`, `page mismatch` (`options.page` differs from the resource's page), `invalid coordinates`, `invalid range`. Export throws `version mismatch` or `stale anchor` unless the anchor verifies against that exact revision.
 
-Not mapped: grapheme cluster checks (the core does not convert graphemes), HTML/XML text normalization (the host extracts page text), `RangeSelector` and nested refinement.
+`graphemeSafe: true` checks both export boundaries with `Intl.Segmenter` in UTF-16 space before writing either unit. No rounding. HTML/XML normalization and nested refinement remain unsupported.
+
+`anchorSpan` stores exact non-blank segments, from the first offset to page end, through every middle page, then from zero to the final offset. A version change always needs review. An ordered `List` of page-specific targets preserves order, count and quotes; an unsupported or discontinuous selection gets warnings, never a shorter quote. Use the separate `toRangeSelector` profile only for collapsed position endpoints on a single resource: it explicitly reports loss of quote evidence. The ordinary reader still rejects a raw RangeSelector. A PDF decision exports a namespaced serialized anchor; consumers stripping the extension lose the PDF evidence and must not treat the remaining target as approval.
 
 ## SA-06 PDF geometry
 
@@ -61,14 +66,20 @@ Not mapped: grapheme cluster checks (the core does not convert graphemes), HTML/
 
 - Physical pages. Page `n` of the map is PDF page `n`. `/PageLabels` values appear as `label` and are never used for addressing. Labels are copied, and a list with a hole or a non-string gives `null` for every page.
 - Text. Items in PDF.js order with `disableNormalization: true`; each item's `str` is appended, and `hasEOL` adds one `\n`. Each page and text item is read once, inside a `try`: anything a PDF.js-shaped object throws (also from a getter) becomes an `error` gap, and its message is not forwarded. Spans give each item's code point range and a text-direction quad. Font IDs are not stored, so the map is the same on every load.
-- Coordinates. `pdf` boxes are PDF user space (points, origin bottom-left, before `/Rotate`) and do not depend on rotation. `view` is the CropBox clipped to the MediaBox, as PDF.js reports it. `normalized` boxes are fractions of the displayed page after the crop and `/Rotate`, origin top-left: for `view = [x1, y1, x2, y2]`, rotation 0 maps a point to `(x - x1, y2 - y)`, 90 to `(y - y1, x - x1)`, 180 to `(x2 - x, y - y1)`, 270 to `(y2 - y, x2 - x)`, divided by the displayed width and height. Tests compare this with PDF.js `PageViewport`.
-- Glyph positions. PDF.js reports no per-glyph widths, so inside one item the advance is split evenly per code point. Item edges are exact; inner edges are an approximation for proportional fonts. Box height uses the font ascent and descent from PDF.js styles (defaults 0.8 and −0.2).
+- Coordinates. `pdf` boxes are PDF user space (unscaled units, origin bottom-left, before `/Rotate`) and do not depend on rotation. `view` is the CropBox clipped to the MediaBox, as PDF.js reports it. `normalized` boxes are fractions of the displayed page after the crop and `/Rotate`, origin top-left: for `view = [x1, y1, x2, y2]`, rotation 0 maps a point to `(x - x1, y2 - y)`, 90 to `(y - y1, x - x1)`, 180 to `(x2 - x, y - y1)`, 270 to `(y2 - y, x2 - x)`, divided by the displayed width and height. Tests compare this with PDF.js `PageViewport`.
+- Glyph positions. Prefer explicit `advances` (nonnegative relative weights per logical code point). Otherwise match one PDF.js 6 showText operator per non-empty item, checking exact Unicode and one code point per glyph. Reject adjusted spacing, TJ numbers, reordered text or mismatched runs. Interpolate cumulative weights along the quad; mirror RTL fractions and orient vertical runs downwards. No safe alignment means `uniform-fallback`, as does `glyphMetrics: false`. `/UserUnit` scales displayed sizes, not raw coordinates. Box height uses the font ascent and descent from PDF.js styles (defaults 0.8 and −0.2).
 - Crop. PDF.js 6 drops glyphs whose origin lies outside the crop, so cropped-away text is not in `text`. A glyph it keeps can still overhang the crop: `visibility` is `visible`, `partial` or `hidden`.
 - Gaps. A page with no text or only white space (a scan), a page over `maxCharsPerPage`, a page past `maxPages`, malformed text or a PDF.js error becomes `status: 'needsExtraction'` with `reason` `noText`, `limit`, `malformedText` or `error`, and is listed in `needsExtraction`. `resolvePdf` returns `{status: 'needsExtraction', pages}` whenever the outcome depends on such a page; `ambiguous` stays ambiguous. `pdfSource` gives those pages `''` so physical page numbers stay aligned.
 - Limits. `maxPages` 1..100000 (default 1000), `maxCharsPerPage` 1..10000000 (default 1000000), documents over 100000 pages throw `page limit exceeded`.
 - Number range. Every page box and text quad coordinate must be within ±3.403e38, the largest PDF real number (ISO 32000-1, Annex C). That bound keeps every sum, difference and ratio in `highlight` finite. Extraction turns a page box or item quad outside it into an `error` gap; `highlight` throws `invalid extraction` for a stored extraction outside it. Rounding returns values past 2^53 unchanged (they have no fraction left), so it cannot overflow.
 
-Untested: vertical (`ttb`) and right-to-left text geometry, `/UserUnit`, encrypted PDFs (they throw `invalid PDF`), pdfjs-dist versions other than 6.5.438.
+## Coverage and decisions
+
+An extraction fingerprint covers ordered page numbers, count, statuses, gaps, reasons, truncation, text digests and OCR confidence/ambiguity metadata. Geometry is not text identity. A synchronous portable non-cryptographic digest detects accidental changes; it cannot authenticate input. Recompute from the supplied extraction, never trust an incoming uniqueness flag. A caller must supply a stable identity and a trustworthy source version.
+
+A candidate binds the old origin, target identity, exact selection, quote, context and coverage. `confirmPdfRelocation` requires `{humanSelected: true}`, verifies the binding and calls the exact text checker. Missing or uncertain pages prohibit uniqueness. Truncated extraction prevents confirmation; a truncated *candidate list* still means multiple occurrences. `revalidatePdfConfirmation` and `verifyPdfAnchor` check the current revision, fingerprint, coverage and local quote. `DecisionLog` appends invalidation events; an older extraction cannot undo one. The history is in memory and must be persisted separately by a host.
+
+The local OCR adapter accepts only unread pages or revisions to prior OCR. It preserves text verbatim. Confidence lies in [0,1]; a page/span below 1 or any explicit ambiguity leaves that page uncertain, regardless of how the host calibrates scores. This is conservative evidence bookkeeping, not a prediction. Geometry is optional. There is no OCR engine, language model, network fetch or silent correction.
 
 ## Reuse assessment
 
@@ -92,7 +103,7 @@ This core accepts already extracted page strings and returns revision-aware outc
 
 Accept plain JSON from a caller that has authorized the input and chosen its revision. Never resolve network locations or assume an ID is proof of access. Scope equality is an integrity check only. The host owns permissions, persistence, evidence collection, human decisions and redaction. Keep source text and identifiers out of errors. Fail the whole call on invalid input. New adapters must live behind optional entry points and pass the core tests without their dependencies.
 
-Adapters follow the same rules: page IRIs are compared as strings and never fetched; PDF.js receives bytes, never a URL; PDF.js error details are not forwarded (`invalid PDF`). Candidates carry context only on request. `confirmRelocation` is the only path from a candidate to a verified anchor, and the host must call it only after a person decided.
+Adapters follow the same rules: page IRIs are compared as strings and never fetched; PDF.js receives bytes, never a URL; PDF.js error details are not forwarded (`invalid PDF`). Candidates carry context only on request. `confirmRelocation` or `confirmPdfRelocation` is the only path from a candidate to a verified anchor, and the host must call it only after a person decided.
 
 ## Reading inputs
 
@@ -107,10 +118,4 @@ Objects from another JavaScript realm (for example a `vm` context) have a differ
 
 ## Residual risks
 
-Known and accepted after the cross-family adversarial review. Each one is a limitation, not a silent wrong answer.
-
-- Environments. Tests pass on Node.js v26.8.2, v24.2.0 and v22.23.5 on macOS arm64. Linux runs only in CI, Windows is untested, and no live GitHub Actions run exists yet. The workflow's `actions/checkout@v7` and `actions/setup-node@v7` tags exist (GitHub API, 2026-12-22); the first live run is part of the release gate.
-- Glyph boxes. Inside one PDF.js text item the advance is split evenly per code point, so inner box edges are approximate for proportional fonts. Item edges are exact.
-- PDF coverage. Right-to-left (`rtl`) and vertical (`ttb`) text geometry, `/UserUnit` scaling and encrypted PDFs (they throw `invalid PDF`) have no automated tests, and only pdfjs-dist 6.5.438 is exercised.
-- W3C scope. No grapheme cluster check (a range may split `e\u0301` or a ZWJ sequence), no `RangeSelector` and no nested `refinedBy`.
-- Search cost. Quote search uses V8's native `indexOf`. It is linear on the measured worst cases (see [testing](TESTING.md#benchmark)), but V8 gives no formal bound for every pattern.
+Only PDF.js 6.5.438 is exercised. Geometry is not an ink outline or a general shaping engine: complex layout, ligatures, scans and skew can require a host-supplied quad or explicit fallback. A full text layer is not proof that the page contains no unrecognized image text. Encryption workflows and Windows are not covered. Native substring search has no formal worst-case bound here. See [benchmarks](BENCHMARKS.md).

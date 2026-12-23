@@ -8,6 +8,8 @@
 // The W3C model counts Unicode code points, as the core does, so the default unit 'code-point' copies the numbers.
 // unit 'utf-16' converts to and from UTF-16 code units (JavaScript string indexes) for DOM-based tools.
 // No Unicode normalization is applied: 'e\u0301' stays two code points and never matches a precomposed 'é'.
+import {readSpan, resolveSpan} from './internal/span.js'
+import {deserializePdfAnchor, readDecisionAnchor, serializePdfAnchor} from './internal/coverage.js'
 import {
   codePointLength, codePointToUtf16, contextAround, fail, findOccurrences, intWithin, isPlainObject, isSafeInteger, isText,
   isWellFormedString, keysWithin, ownFields, readAnchor, readOptions, readSource, sliceCodePoints, utf16ToCodePoint,
@@ -18,7 +20,8 @@ export const W3C_CONTEXT = 'http://www.w3.org/ns/anno.jsonld'
 
 const UNITS = Object.freeze(['code-point', 'utf-16'])
 const IRI = /^[^\s\u0000-\u001f\u007f]+$/u
-const RESOURCE_KEYS = new Set(['@context', 'id', 'type', 'source', 'selector', 'purpose', 'styleClass'])
+const PDF_KEY = 'https://github.com/phil8-li/open-source-anchor#pdfAnchor'
+const RESOURCE_KEYS = new Set([PDF_KEY, '@context', 'id', 'type', 'source', 'selector', 'purpose', 'styleClass'])
 // Descriptive properties of an External Web Resource (W3C model, section 3.3). They never change the selection.
 const SOURCE_KEYS = new Set(['id', 'type', 'format', 'language', 'processingLanguage', 'textDirection', 'accessibility',
   'rights', 'canonical', 'via'])
@@ -81,14 +84,29 @@ export function toCodePointOffset(text, utf16Offset) {
  */
 export function toSpecificResource(ref, doc, options) {
   const source = readSource(doc)
-  const at = readAnchor(ref, source)
-  const {resources, unit, includeContext, maxContextChars} = readW3cOptions(options,
-    {resources: any, unit: any, includeContext: v => typeof v === 'boolean', maxContextChars: intWithin(0, 1000)},
+  if (ref && typeof ref === 'object' && 'segments' in ref) {
+    const span = readSpan(ref, source)
+    if (resolveSpan(span, source).status !== 'verified') fail('stale anchor')
+    const settings = ownFields(options) ?? fail('invalid options')
+    settings.resources = readResources(settings.resources, source)
+    return {type: 'List', total: span.segments.length, items: span.segments.map(s => toSpecificResource(s, source, settings)), lossy: false, warnings: []}
+  }
+  const pdf = ref && typeof ref === 'object' && ('coverage' in ref || 'decisionId' in ref) ? readDecisionAnchor(ref) : null
+  const at = readAnchor(pdf ?? ref, source)
+  const {resources, unit, includeContext, maxContextChars, graphemeSafe} = readW3cOptions(options,
+    {resources: any, unit: any, graphemeSafe: v => typeof v === 'boolean', includeContext: v => typeof v === 'boolean', maxContextChars: intWithin(0, 1000)},
     {unit: 'code-point', includeContext: false, maxContextChars: 32})
   const pages = readResources(resources, source)
   if (at.version !== source.version) fail('version mismatch')
   const text = source.pages[at.page - 1]
   if (text === undefined || sliceCodePoints(text, at.start, at.end) !== at.quote) fail('stale anchor')
+  if (graphemeSafe) {
+    const segments = new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text)
+    for (const offset of [at.start, at.end]) {
+      const index = codePointToUtf16(text, offset)
+      if (index !== text.length && segments.containing(index)?.index !== index) fail('split grapheme')
+    }
+  }
   const quote = {type: 'TextQuoteSelector', exact: at.quote}
   if (includeContext) {
     const {prefix, suffix} = contextAround(Array.from(text), at.start, at.end, maxContextChars)
@@ -96,7 +114,7 @@ export function toSpecificResource(ref, doc, options) {
   }
   const [start, end] = unit === 'code-point' ? [at.start, at.end]
     : [codePointToUtf16(text, at.start), codePointToUtf16(text, at.end)]
-  return {type: 'SpecificResource', source: pages[at.page - 1],
+  return {type: 'SpecificResource', source: pages[at.page - 1], ...(pdf ? {[PDF_KEY]: serializePdfAnchor(pdf)} : {}),
     selector: [quote, {type: 'TextPositionSelector', start, end}]}
 }
 
@@ -182,15 +200,22 @@ export function fromSpecificResource(target, doc, options) {
   const {resources, unit, page: expectedPage} = readW3cOptions(options,
     {resources: any, unit: any, page: intWithin(1, source.pages.length)}, {unit: 'code-point'})
   const pages = readResources(resources, source)
-  const resource = readResource(target)
+  const fields = ownFields(target)
+  if (fields?.type === 'List') return importList(fields, source, pages, unit, expectedPage)
+  const resource = readResource(fields ?? target)
   const index = pages.indexOf(sourceId(resource.source))
   if (index < 0) fail('unknown resource')
   const page = index + 1
   if (expectedPage !== undefined && expectedPage !== page) fail('page mismatch')
   const {quote, position} = readSelectors(resource.selector)
   const text = source.pages[index]
-  const anchored = (start, end, exact) => ({status: 'anchored',
-    anchor: {scope: source.scope, id: source.id, version: source.version, page, start, end, quote: exact}})
+  const anchored = (start, end, exact) => {
+    const anchor = {scope: source.scope, id: source.id, version: source.version, page, start, end, quote: exact}
+    if (!Object.hasOwn(resource, PDF_KEY)) return {status: 'anchored', anchor}
+    const saved = deserializePdfAnchor(resource[PDF_KEY])
+    if (Object.keys(anchor).some(key => anchor[key] !== saved[key])) return {status: 'conflict'}
+    return {status: 'anchored', anchor: saved}
+  }
   if (position) {
     const chars = Array.from(text)
     const [start, end] = unit === 'utf-16'
@@ -210,4 +235,59 @@ export function fromSpecificResource(target, doc, options) {
   if (more || !starts.length) return {status: more ? 'ambiguous' : 'missing'}
   const start = starts[0] + codePointLength(quote.prefix)
   return anchored(start, start + codePointLength(quote.exact), quote.exact)
+}
+
+const unsupported = warning => ({status: 'unsupported', lossy: true, warnings: [warning]})
+function importList(fields, source, resources, unit, page) {
+  if (page !== undefined || !keysWithin(fields, new Set(['type', 'items', 'total', 'lossy', 'warnings'])) ||
+    !Array.isArray(fields.items) || !fields.items.length || fields.items.length > source.pages.length ||
+    (fields.total !== undefined && fields.total !== fields.items.length) ||
+    (fields.lossy !== undefined && fields.lossy !== false) ||
+    (fields.warnings !== undefined && (!Array.isArray(fields.warnings) || fields.warnings.length)))
+    return unsupported('unsupported list')
+  const segments = []
+  try {
+    for (const item of fields.items) {
+      const entry = ownFields(item)
+      if (entry?.type !== 'SpecificResource' || PDF_KEY in entry) return unsupported('unsupported resource')
+      const result = fromSpecificResource(entry, source, {resources, unit})
+      if (result.status !== 'anchored') return {status: 'conflict', lossy: false, warnings: []}
+      segments.push(result.anchor)
+    }
+    const {scope, id, version} = source
+    const span = {scope, id, version, segments}
+    if (resolveSpan(span, source).status !== 'verified') return unsupported('discontinuous selection')
+    return {status: 'anchored', span, lossy: false, warnings: []}
+  } catch { return unsupported('invalid or discontinuous selection') }
+}
+
+// A RangeSelector has one source. Preserve the quote as a second selector outside the range on normal exports.
+// This explicit position-only profile reports the loss of quote evidence, rather than guessing text on import.
+export function toRangeSelector(ref, doc, options) {
+  const target = toSpecificResource(ref, doc, options)
+  if (target.type === 'List' || PDF_KEY in target) return unsupported('use ordered resources or retain PDF evidence')
+  const {start, end} = target.selector[1]
+  const point = n => ({type: 'TextPositionSelector', start: n, end: n})
+  return {type: 'SpecificResource', source: target.source, lossy: true, warnings: ['position only; quote omitted'],
+    selector: {type: 'RangeSelector', startSelector: point(start), endSelector: point(end)}}
+}
+
+export function fromRangeSelector(target, doc, options) {
+  try {
+    const fields = ownFields(target)
+    if (fields?.type !== 'SpecificResource' || !keysWithin(fields, new Set(['type', 'source', 'selector', 'lossy', 'warnings'])))
+      return unsupported('unsupported resource')
+    const range = ownFields(fields.selector)
+    if (range?.type !== 'RangeSelector' || !keysWithin(range, new Set(['type', 'startSelector', 'endSelector'])))
+      return unsupported('unsupported range')
+    const point = value => {
+      const p = ownFields(value)
+      if (p?.type !== 'TextPositionSelector' || !keysWithin(p, new Set(['type', 'start', 'end'])) || p.start !== p.end)
+        fail('unsupported selector')
+      return p.start
+    }
+    const selector = {type: 'TextPositionSelector', start: point(range.startSelector), end: point(range.endSelector)}
+    const result = fromSpecificResource({type: 'SpecificResource', source: fields.source, selector}, doc, options)
+    return {...result, lossy: true, warnings: ['position only; quote omitted']}
+  } catch { return unsupported('invalid range') }
 }

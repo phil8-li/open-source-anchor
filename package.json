@@ -1,6 +1,6 @@
 {
   "name": "open-source-anchor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,6 +16,18 @@
       "types": "./pdf.d.ts",
       "default": "./pdf.js"
     },
+    "./ocr": {
+      "types": "./ocr.d.ts",
+      "default": "./ocr.js"
+    },
+    "./viewer": {
+      "types": "./viewer.d.ts",
+      "default": "./viewer.js"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "default": "./react.js"
+    },
     "./package.json": "./package.json"
   },
   "engines": {
@@ -24,7 +36,9 @@
   "scripts": {
     "test": "node --test index.test.js \"test/*.test.js\"",
     "example": "node example.mjs",
-    "bench": "node --expose-gc scripts/bench.mjs"
+    "bench": "node --expose-gc scripts/bench.mjs",
+    "demo": "node demo/serve.mjs",
+    "bench:glyphs": "node scripts/geometry-bench.mjs"
   },
   "description": "Resolve page-local text references against a versioned source without silently retargeting them.",
   "license": "MIT",
@@ -42,13 +56,26 @@
     "fixtures",
     "docs",
     "example.mjs",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "ocr.js",
+    "ocr.d.ts",
+    "viewer.js",
+    "viewer.d.ts",
+    "react.js",
+    "react.d.ts",
+    "CHANGELOG.md",
+    "AGENTS.md",
+    "demo"
   ],
   "peerDependencies": {
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "react": "^18.0.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
     "pdfjs-dist": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

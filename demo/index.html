@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF review playground · Open Source Anchor</title>
+  <meta name="description" content="Review exact quotation matches across revisions of a synthetic PDF, then see how OCR changes the evidence. Runs locally.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/demo/assets/palette.css">
+  <link rel="stylesheet" href="/demo/assets/tokens.css">
+  <link rel="stylesheet" href="/demo/style.css">
+  <script type="module" src="/demo/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap line">
+      <strong class="brand"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-content-quote"/></svg>Open Source Anchor</strong>
+      <span class="local"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-lock"/></svg>Local only</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="line intro">
+      <h1>PDF review playground</h1>
+      <button id="reset" type="button"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-rotate-ccw"/></svg>Reset demo</button>
+    </div>
+    <p class="guide">Confirm the salinity reading, then request OCR on page 2. Does the first match still hold?</p>
+    <p id="notice" role="status" aria-atomic="true">Loading the synthetic field notes…</p>
+    <noscript>This interactive example requires JavaScript.</noscript>
+    <div id="workspace" hidden>
+      <section aria-labelledby="anchors-title" class="anchors">
+        <h2 id="anchors-title"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-bookmark"/></svg>Saved anchors <small>Revision 1</small></h2>
+        <div id="anchors"></div>
+      </section>
+      <div class="split">
+        <section class="panel viewer" aria-labelledby="file-title">
+          <div class="line toolbar">
+            <h2 id="file-title"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-file-text"/></svg>Estuary survey <small>Revision 2</small></h2>
+            <div id="pages" role="group" aria-label="Preview PDF page">
+              <button id="page1" type="button" aria-controls="paper">Page 1</button>
+              <button id="page2" type="button" aria-controls="paper">Page 2</button>
+            </div>
+          </div>
+          <figure>
+            <div id="paper" role="img"></div>
+            <figcaption class="line" aria-live="polite" aria-atomic="true"><span id="mode"></span><span id="geometry"></span></figcaption>
+          </figure>
+        </section>
+        <section class="panel review" aria-labelledby="review-title">
+          <div class="line"><h2 id="review-title">Review matches</h2><small id="coverage"></small></div>
+          <div id="gap">
+            <p id="gap-text" role="status">Page 2 has no text layer. A match on page 1 may not be unique.</p>
+            <button type="button" id="ocr"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-search"/></svg><span>Request OCR on page 2</span></button>
+            <label class="simulate"><input id="failure" type="checkbox">Simulate OCR failure</label>
+          </div>
+          <p id="outcome" role="status" aria-atomic="true"></p>
+          <fieldset id="comparison">
+            <legend id="count" aria-live="polite"></legend>
+            <div id="candidates"></div>
+          </fieldset>
+          <div class="actions">
+            <button type="button" class="primary" id="confirm" disabled><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-check"/></svg>Confirm selection</button>
+            <button type="button" id="reject"><svg aria-hidden="true"><use href="/demo/assets/icons.svg#icon-x"/></svg>Reject all</button>
+            <button type="button" id="reopen" hidden>Review again</button>
+          </div>
+          <details>
+            <summary>Inspect API results</summary>
+            <pre id="result" tabindex="0" role="region" aria-label="Current review and decision JSON"></pre>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="wrap line">
+    <span>Synthetic PDF and simulated OCR · No uploads or saved changes</span>
+    <a href="/demo/assets/NOTICES.txt">Design &amp; icon licenses</a>
+  </footer>
+</body>
+</html>

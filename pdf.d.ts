@@ -1,7 +1,7 @@
 import type {Anchor, RelocateOptions, RelocationReview, RelocationCandidate, Range, ResolveResult, Source} from './index.js'
 
 export type Rotation = 0 | 90 | 180 | 270
-/** Axis-aligned box in PDF user space (points, origin bottom-left, before /Rotate). */
+/** Axis-aligned box in PDF user space (unscaled units, origin bottom-left, before /Rotate). */
 export type PdfBox = [x1: number, y1: number, x2: number, y2: number]
 /** Text-direction quad in PDF user space: baseline-side corners first, then the ascent side. */
 export type PdfQuad = [blX: number, blY: number, brX: number, brY: number, trX: number, trY: number, tlX: number, tlY: number]
@@ -15,6 +15,7 @@ export interface PdfTextItemLike {
   transform: readonly number[]
   width?: number
   height?: number
+  advances?: readonly number[]
   dir?: string
   fontName?: string
   hasEOL?: boolean
@@ -26,7 +27,9 @@ export interface PdfTextContentLike {
 /** The parts of a PDF.js PDFPageProxy the adapter reads. */
 export interface PdfPageLike {
   view: readonly number[]
+  userUnit?: number
   rotate?: number
+  getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
 }
 /** The parts of a PDF.js PDFDocumentProxy the adapter reads. A real PDFDocumentProxy fits. */
@@ -40,9 +43,11 @@ export interface PdfJsLike {
   getDocument(params: {data: Uint8Array; [option: string]: unknown}): {promise: Promise<PdfDocumentLike>; destroy(): Promise<void>}
 }
 
-export type PdfSpan = {start: number; end: number; dir: 'ltr' | 'rtl' | 'ttb'; quad: PdfQuad}
+export type PdfSpan = {advances?: number[]; start: number; end: number; dir: 'ltr' | 'rtl' | 'ttb'; quad: PdfQuad}
 export type ExtractedPage = {
+  ocr?: Omit<import('./ocr.js').OcrResult, 'page'>
   page: number
+  userUnit?: number
   label: string | null
   rotation: Rotation
   /** CropBox clipped to MediaBox, as PDF.js reports it. */
@@ -61,6 +66,7 @@ export type ExtractionGapReason = 'noText' | 'limit' | 'malformedText' | 'error'
 /** A page without usable text. Its text is '' and spans is empty; geometry is null when the page was not loaded. */
 export type UnextractedPage = {
   page: number
+  userUnit?: number
   label: string | null
   rotation: Rotation | null
   view: PdfBox | null
@@ -82,6 +88,8 @@ export type PdfExtraction = {
 }
 /** A plain object; inherited and unknown keys throw 'invalid options'. */
 export type ExtractOptions = {
+  /** Set false to reproduce legacy uniform interpolation. */
+  glyphMetrics?: boolean
   /** 1..100000, default 1000. Later pages become gaps with reason 'limit'. */
   maxPages?: number
   /** 1..10000000, default 1000000. A longer page becomes a gap with reason 'limit'. */
@@ -90,6 +98,8 @@ export type ExtractOptions = {
 export type PdfIdentity = Omit<Source, 'pages'>
 export type NeedsExtraction = {status: 'needsExtraction'; pages: number[]}
 export type HighlightBox = {
+  geometryPrecision: 'glyph' | 'uniform-fallback'
+  approximated: boolean
   start: number
   end: number
   pdf: PdfBox
@@ -132,6 +142,7 @@ export type PdfCoverage = {
   readonly pageCount: number
   readonly coverage: 'partial' | 'complete'
   readonly missingPages: readonly number[]
+  readonly uncertainPages: readonly number[]
   readonly uniquenessProven: boolean
   readonly multipleMatches: boolean
 }
@@ -145,6 +156,7 @@ export type ReviewReason = 'humanSelectionRequired' | 'sourceRevisionChanged' | 
   'extractionChanged' | 'coverageChanged' | 'duplicateQuoteRevealed' | 'staleCandidate'
 export type ReopenReview = {readonly status: 'reopenReview'; readonly reasons: readonly ReviewReason[]}
 export type PdfValidation = ReopenReview | (PdfCoverage & {readonly status: 'valid'; readonly anchor: PdfAnchor})
+export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview | ReopenReview
 export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview
 export function confirmPdfRelocation(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfCandidate,
   action: {humanSelected: true}): PdfConfirmation | ReopenReview
@@ -152,3 +164,11 @@ export function revalidatePdfConfirmation(decision: PdfConfirmation, extraction:
 export function serializePdfAnchor(anchor: PdfAnchor): string
 export function deserializePdfAnchor(json: string): PdfAnchor
 export function verifyPdfAnchor(anchor: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
+export const evaluateConfirmationStatus: typeof revalidatePdfConfirmation
+export type ConfirmationRecord = Readonly<{sequence: number} & (
+  {type: 'confirmed'; decision: PdfConfirmation} | {type: 'invalidated'; decisionId: string; result: ReopenReview})>
+export class DecisionLog {
+  get entries(): readonly ConfirmationRecord[]
+  record(value: PdfConfirmation): void
+  evaluate(extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
+}

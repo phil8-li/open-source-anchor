@@ -1,0 +1,136 @@
+/* Open Design System aliases from assets/tokens.css. All assets stay local. */
+:root {
+  --sea: #095c56;
+  --foam: #e4f4ef;
+  --amber: #fff3d6;
+  --ink: #152b30;
+  --paper-edge: #c3cecc;
+  --focus: #273fd6;
+}
+* { box-sizing: border-box; }
+[hidden], #notice:empty, #outcome:empty { display: none; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--canvas);
+  font: 1rem/1.5 var(--font-sans);
+}
+.wrap { width: min(75rem, 94%); margin: auto; }
+.line, .brand, .local, h2, button, .actions, .simulate {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.line { justify-content: space-between; flex-wrap: wrap; }
+header { background: var(--ink); color: var(--chrome-foreground); }
+header .line { padding: 1.05rem 0; }
+.brand { font-size: 1.1rem; letter-spacing: -.03em; }
+.brand svg { width: 1.55rem; height: 1.55rem; color: #9fe3ce; }
+.local { font-size: .86rem; }
+svg { width: 1.1rem; height: 1.1rem; flex: none; }
+h1, h2, p, figure, fieldset { margin: 0; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -.045em; line-height: 1.2; }
+h2, legend { font-size: 1rem; font-weight: 650; letter-spacing: -.015em; }
+small, footer, figcaption, .simulate, details, .guide, .meta { color: var(--muted-foreground); }
+small, .meta, figcaption, footer { font-size: .82rem; font-weight: 450; letter-spacing: 0; }
+.intro { margin: 2rem 0 .55rem; }
+.guide { margin-bottom: 1.6rem; }
+button, summary, label { cursor: pointer; }
+button {
+  justify-content: center;
+  min-height: 2.65rem;
+  padding: .55rem .9rem;
+  font: 600 .9rem/1.4 var(--font-sans);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-sm);
+  transition: background .14s;
+}
+button:hover:enabled, .candidate:hover { background: var(--muted); }
+button[aria-pressed=true], .primary { background: var(--sea); color: white; border-color: var(--sea); }
+button[aria-pressed=true]:hover, .primary:hover:enabled { background: var(--ink); }
+button:disabled, button[aria-disabled=true] { cursor: not-allowed; color: #52605e; background: var(--secondary); border-color: var(--secondary); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+a { color: var(--sea); text-underline-offset: .16em; }
+.anchors { margin-bottom: 1.45rem; }
+#anchors, .split, #candidates { display: grid; gap: .85rem; }
+#anchors { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .65rem; }
+#anchors button { justify-content: flex-start; text-align: left; padding: .9rem 1rem; gap: .8rem; }
+.num { font: .82rem var(--font-mono); }
+#anchors button[aria-pressed=false] svg { visibility: hidden; }
+#anchors svg { margin-left: auto; }
+.split { grid-template-columns: 1.23fr 1fr; gap: 1.15rem; align-items: start; }
+.panel {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-3xl);
+  box-shadow: var(--card-shadow);
+  min-width: 0;
+}
+.toolbar { padding: 1rem 1.3rem; }
+#pages { display: flex; gap: .35rem; }
+#pages [aria-pressed=true] { text-decoration: underline; text-underline-offset: .22em; }
+#pages button { font-size: .84rem; min-height: 2.2rem; padding: .38rem .7rem; }
+figure { background: #e0e8e7; padding: 5% 5% 1rem; border-radius: 0 0 var(--radius-3xl) var(--radius-3xl); }
+#paper {
+  aspect-ratio: 476 / 342;
+  position: relative;
+  background: white;
+  box-shadow: 0 2px 3px #1133331a, 0 10px 20px -8px #11333327;
+}
+#paper svg, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#paper svg { font-family: Arial, sans-serif; mix-blend-mode: multiply; }
+#paper rect { fill: #ffde5f; fill-opacity: .76; stroke: #926000; stroke-width: .9; mix-blend-mode: multiply; }
+figcaption { padding-top: 1rem; color: #405752; }
+.review { padding: 1.35rem; }
+#coverage { font: .8rem var(--font-mono); }
+#gap, #outcome, #notice {
+  background: var(--amber);
+  color: #67470d;
+  border-radius: var(--radius-md);
+  margin-top: 1rem;
+  padding: .85rem 1rem;
+  font-size: .92rem;
+}
+#notice, #outcome[data-state=done] { color: var(--sea); background: var(--foam); }
+#outcome[data-state=error], #notice[data-state=error] { background: #fce9e7; color: #8b2c20; }
+#ocr { margin: .7rem 0 .4rem; width: 100%; }
+.simulate { color: inherit; font-size: .83rem; min-height: 1.8rem; }
+input { cursor: pointer; margin: 0; width: 1.1rem; height: 1.1rem; accent-color: var(--sea); }
+fieldset { border: 0; padding: 0; min-inline-size: 0; margin-top: 1.15rem; }
+legend { padding: 0; margin-bottom: .65rem; }
+#candidates { grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .6rem; }
+.candidate { border: 1px solid var(--paper-edge); border-radius: var(--radius-md); padding: .85rem; }
+.candidate:has(:checked) { background: var(--foam); border-color: var(--sea); }
+.candidate .line { justify-content: flex-start; font-size: .9rem; font-weight: 650; }
+.meta { display: block; margin: .2rem 0 .6rem; font-size: .8rem; }
+.context { font: 1rem/1.5 Georgia, serif; white-space: pre-line; overflow-wrap: anywhere; }
+mark { background: #ffec99; color: var(--ink); }
+.actions { margin-top: 1rem; flex-wrap: wrap; }
+.primary { flex: auto; }
+details { border-top: 1px solid var(--border); margin-top: 1.2rem; padding-top: 1rem; font-size: .87rem; }
+pre { font: .8rem/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; }
+footer.wrap { padding: 1.3rem 0 2rem; }
+@media (max-width: 60rem) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  figure { padding: 4% 5% 1rem; }
+  #paper { margin: auto; max-width: 34rem; }
+}
+@media (max-width: 43rem) {
+  .wrap { width: 92%; }
+  .brand { font-size: .96rem; }
+  .toolbar h2 { flex-wrap: wrap; }
+  .intro { margin-top: 1.2rem; }
+  .guide { font-size: .92rem; margin-bottom: 1rem; }
+  #anchors { grid-template-columns: 1fr; gap: .35rem; }
+  #anchors button { padding: .56rem .8rem; }
+  .anchors { margin-bottom: 1rem; }
+  .toolbar, .review { padding: 1rem; }
+  .actions button { flex: auto; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+@media (forced-colors: active) {
+  button[aria-pressed=true], .candidate:has(:checked) { border: 3px solid Highlight; }
+  #paper rect { fill: none; stroke: Highlight; stroke-width: 2; }
+}

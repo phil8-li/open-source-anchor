@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {anchor, relocate, confirmRelocation} from '../index.js'
+import {anchor, resolve, relocate, confirmRelocation} from '../index.js'
 import * as pdf from '../pdf.js'
 import {twoPagePdf} from '../fixtures/synthetic-pdf.js'
 
@@ -85,5 +85,16 @@ test('a serialized PDF anchor cannot become an unqualified verified result via r
   const saved = pdf.deserializePdfAnchor(pdf.serializePdfAnchor(local.anchor))
   assert.equal(pdf.resolvePdf(saved, scan, id).coverage, 'partial')
   const duplicate = await textMap(scan.pages[0].text, 'Synthetic')
+  assert.equal(resolve(saved, pdf.pdfSource(duplicate, id)).status, 'verified') // local range only
   assert.equal(pdf.resolvePdf(saved, duplicate, id).status, 'reopenReview')
+  assert.equal(pdf.revalidatePdfConfirmation(local, duplicate, id).status, 'reopenReview')
+})
+
+test('PDF evidence survives W3C JSON round-trip and never becomes valid on a new source version', async () => {
+  const {toSpecificResource, fromSpecificResource} = await import('../w3c.js')
+  const source = pdf.pdfSource(scan, id)
+  const options = {resources: ['urn:page:1', 'urn:page:2']}
+  const target = JSON.parse(JSON.stringify(toSpecificResource(local.anchor, source, options)))
+  assert.deepEqual(fromSpecificResource(target, source, options).anchor, local.anchor)
+  assert.equal(fromSpecificResource(target, {...source, version: '3'}, options).status, 'conflict')
 })

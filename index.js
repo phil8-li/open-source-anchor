@@ -34,3 +34,5 @@ export function resolve(ref, doc) {
   }
   return candidate ? {status: 'candidate', candidate} : {status: 'missing'}
 }
+
+export {anchorSpan, resolveSpan} from './internal/span.js'

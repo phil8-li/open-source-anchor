@@ -39,7 +39,7 @@ if (first) {
 const resources: string[] = pageResources('https://example.org/report.pdf', 1)
 const unit: CoordinateUnit = 'utf-16'
 const target: ExportedSpecificResource = toSpecificResource(ref, doc, {resources, unit, includeContext: false})
-const back: SelectorResult = fromSpecificResource(JSON.parse(JSON.stringify(target)) as unknown, doc, {resources, unit})
+const back: SelectorResult = fromSpecificResource(target, doc, {resources, unit})
 if (back.status === 'anchored') {
   const quote: string = back.anchor.quote
   void quote
@@ -90,3 +90,34 @@ function reviewPdf(extraction: PdfExtraction): void {
   }
 }
 void reviewPdf
+
+import {anchorSpan, resolveSpan} from 'open-source-anchor'
+import {fromRangeSelector, toRangeSelector} from 'open-source-anchor/w3c'
+import {DecisionLog} from 'open-source-anchor/pdf'
+import {applyOcrResults, createOcrAdapter} from 'open-source-anchor/ocr'
+import {overlayRects} from 'open-source-anchor/viewer'
+const selection = anchorSpan(doc, {start: {page: 1, offset: 0}, end: {page: 1, offset: 1}})
+const exported = toSpecificResource(selection, doc, {resources, graphemeSafe: true})
+const imported = fromSpecificResource(exported, doc, {resources})
+if (imported.status === 'anchored') resolveSpan(imported.span, doc)
+const wire: unknown = JSON.parse(JSON.stringify(exported))
+const selectionResult = fromSpecificResource(wire, doc, {resources})
+if (selectionResult.status === 'anchored') {
+  // @ts-expect-error JSON can describe an ordered List, so 'anchored' alone does not imply a single anchor.
+  void selectionResult.anchor.page
+  if ('span' in selectionResult) resolveSpan(selectionResult.span, doc)
+  else resolve(selectionResult.anchor, doc)
+}
+const directParse = fromSpecificResource(JSON.parse(JSON.stringify(target)), doc, {resources})
+// @ts-expect-error JSON.parse returns any, not a guarantee of an ordered List.
+if (directParse.status === 'anchored') void directParse.span.segments
+fromRangeSelector(toRangeSelector(ref, doc, {resources}), doc, {resources})
+const rec = {page: 1, text: 'Example', confidence: 0.5, spans: [], ambiguities: ['unclear']}
+const adapter = createOcrAdapter(() => rec)
+void adapter
+function checkOcr(map: PdfExtraction): void {
+  const corrected = applyOcrResults(map, [rec])
+  overlayRects(corrected, ref)
+  new DecisionLog().evaluate(corrected, {scope: 'demo', id: 'report', version: '1'})
+}
+void checkOcr

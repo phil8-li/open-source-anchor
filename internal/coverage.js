@@ -15,7 +15,8 @@ function digest(text) {
 
 export function fingerprint({pageCount, truncated, needsExtraction, pages}) {
   return 'text-v1:' + digest(JSON.stringify([pageCount, truncated, needsExtraction,
-    pages.map(p => [p.page, p.status, p.reason ?? null, digest(p.text)])]))
+    pages.map(p => [p.page, p.status, p.reason ?? null, digest(p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
+      p.ocr.spans.map(s => [s.start, s.end, s.confidence])] : null])]))
 }
 
 export function seal(record) {
@@ -27,7 +28,7 @@ export function seal(record) {
 
 const POSITION = ['page', 'start', 'end']
 const ORIGIN = ['version', ...POSITION]
-const BINDING = ['extractionId', 'pageCount', 'coverage', 'missingPages', 'uniquenessProven', 'multipleMatches']
+const BINDING = ['extractionId', 'pageCount', 'coverage', 'missingPages', 'uncertainPages', 'uniquenessProven', 'multipleMatches']
 const ANCHOR = ['scope', 'id', ...ORIGIN, 'quote', ...BINDING]
 const CONTEXT = ['prefix', 'suffix', 'prefixTruncated', 'suffixTruncated']
 const values = (fields, keys) => keys.map(k => fields[k])
@@ -41,7 +42,8 @@ export function readCandidate(input) {
   const from = ownFields(c?.from)
   if (!c || !from || !keysWithin(from, new Set(ORIGIN)) ||
     !keysWithin(c, new Set([...ANCHOR, 'from', 'candidateId', ...CONTEXT])) ||
-    !Array.isArray(c.missingPages)) fail('invalid confirmation')
+    !Array.isArray(c.uncertainPages) || !Array.isArray(c.missingPages)) fail('invalid confirmation')
+  c.uncertainPages = Array.from(c.uncertainPages)
   c.from = from
   c.missingPages = Array.from(c.missingPages)
   return c
@@ -51,12 +53,14 @@ export function readDecisionAnchor(input) {
   const a = ownFields(input)
   if (!a || !keysWithin(a, new Set([...ANCHOR, 'decisionId'])) || !isText(a.scope) || !isText(a.id) ||
     !isText(a.extractionId) || !Number.isSafeInteger(a.pageCount) || a.pageCount > 100000 ||
-    !Array.isArray(a.missingPages)) fail('invalid confirmation')
+    !Array.isArray(a.uncertainPages) || !Array.isArray(a.missingPages)) fail('invalid confirmation')
   readAnchor(a, a)
   a.missingPages = Array.from(a.missingPages)
+  a.uncertainPages = Array.from(a.uncertainPages)
   if (a.page > a.pageCount || a.missingPages.some((n, i, all) => !Number.isSafeInteger(n) ||
     n <= (all[i - 1] ?? 0) || n > a.pageCount || n === a.page) ||
-    a.coverage !== (a.missingPages.length ? 'partial' : 'complete') || typeof a.multipleMatches !== 'boolean' ||
+    a.uncertainPages.some((n, i, all) => !Number.isSafeInteger(n) || n <= (all[i - 1] ?? 0) || n > a.pageCount) ||
+    a.coverage !== (a.missingPages.length || a.uncertainPages.length ? 'partial' : 'complete') || typeof a.multipleMatches !== 'boolean' ||
     a.uniquenessProven !== (!a.multipleMatches && a.coverage === 'complete') || decisionId(a) !== a.decisionId)
     fail('invalid confirmation')
   return seal({...a})
@@ -67,11 +71,13 @@ export function readDecision(input) {
     const d = ownFields(input)
     const anchor = readDecisionAnchor(d?.anchor)
     if (d.status !== 'confirmed' || !keysWithin(d, new Set(['status', 'anchor', ...BINDING])) ||
-      !Array.isArray(d.missingPages)) fail('invalid confirmation')
-    d.missingPages = Array.from(d.missingPages)
-    if (BINDING.some(k => k !== 'missingPages' && d[k] !== anchor[k]) ||
-      d.missingPages.length !== anchor.missingPages.length || d.missingPages.some((n, i) => n !== anchor.missingPages[i]))
-      fail('invalid confirmation')
+      !Array.isArray(d.uncertainPages) || !Array.isArray(d.missingPages)) fail('invalid confirmation')
+    for (const key of BINDING) {
+      if (Array.isArray(anchor[key])) {
+        d[key] = Array.from(d[key])
+        if (d[key].length !== anchor[key].length || d[key].some((n, i) => n !== anchor[key][i])) fail('invalid confirmation')
+      } else if (d[key] !== anchor[key]) fail('invalid confirmation')
+    }
     return seal({...d, anchor})
   } catch { fail('invalid confirmation') }
 }

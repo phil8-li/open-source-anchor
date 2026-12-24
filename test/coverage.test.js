@@ -109,6 +109,8 @@ test('an extraction that is edited in place after a check is read again, page by
   const {text} = second
   second.text = 'Synthetic'
   assert.equal(status(), 'reopenReview')
+  second.text = 'No duplicates' // only the digest can see this one
+  assert.deepEqual(pdf.revalidatePdfConfirmation(decision, map, id).reasons, ['extractionChanged'])
   second.text = text
   assert.equal(status(), 'valid')
   // Another object with other text at the same place, a page object used twice, and a page that never gives the same text.

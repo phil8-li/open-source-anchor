@@ -98,9 +98,9 @@ old one, and the comment of a sticky note still counted as read. It also found t
 of the whole page approximate, and that nested annotations ended too early. Each has a test that failed before the fix, on
 files that PDF.js reads. 34 single-line mutations of these safeguards are caught by the suite.
 
-The check asks PDF.js for the annotations of every page. For a page with links PDF.js then reads the text once more. In one run on a
-loaded machine, 25 pages of 40 lines with 5 links each took at least 800 ms instead of 574 ms; without annotations no
-difference was visible above the noise.
+The check asks PDF.js for the annotations of every page. For a page with links PDF.js then reads the text once more, so its
+extraction takes about twice as long: 25 pages of 40 lines with 5 links each took 96 ms instead of 52 ms (median of 5, macOS
+arm64, Node 24.22.3, load about 80). Without annotations it was 50 and 49 ms.
 
 One old assertion changed, in `scripts/review-check.mjs`: see [migration](MIGRATION.md#from-040-to-050).
 

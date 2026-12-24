@@ -1,5 +1,5 @@
 // Synchronous, browser-portable change detector over canonical fields. Not an authentication token.
-import {fail, isText, keysWithin, ownFields, readAnchor} from './text.js'
+import {codePointLength, fail, isText, keysWithin, ownFields, readAnchor} from './text.js'
 
 function digest(text) {
   let a = 0x811c9dc5, b = 0x9e3779b9, c = 0x243f6a88, d = 0xb7e15162
@@ -13,9 +13,23 @@ function digest(text) {
   return [a, b, c, d].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('')
 }
 
+// Reading every character of a long page is the slow part, and one document is checked once per decision. The digest and the
+// length are remembered per page object together with the text they came from, and used only while the page still has exactly
+// that text. So an edited page is always read again, nothing depends on who made the object, and the memory ends with the
+// caller's page object.
+const readings = new WeakMap()
+function reading(page, text) {
+  let known = readings.get(page)
+  if (known?.text !== text) readings.set(page, known = {text})
+  return known
+}
+const pageDigest = (page, text) => reading(page, text).digest ??= digest(text)
+export const pageLength = (page, text) => reading(page, text).length ??= codePointLength(text)
+
+/** `pages` are the caller's page objects, or snapshots that name them as `owner`. */
 export function fingerprint({pageCount, truncated, needsExtraction, pages}) {
   return 'text-v1:' + digest(JSON.stringify([pageCount, truncated, needsExtraction,
-    pages.map(p => [p.page, p.status, p.reason ?? null, digest(p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
+    pages.map(p => [p.page, p.status, p.reason ?? null, pageDigest(p.owner ?? p, p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
       p.ocr.spans.map(s => [s.start, s.end, s.confidence])] : null, ...(p.incompleteText ? ['incompleteText'] : [])])]))
 }
 

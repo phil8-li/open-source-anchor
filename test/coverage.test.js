@@ -98,3 +98,45 @@ test('PDF evidence survives W3C JSON round-trip and never becomes valid on a new
   assert.deepEqual(fromSpecificResource(target, source, options).anchor, local.anchor)
   assert.equal(fromSpecificResource(target, {...source, version: '3'}, options).status, 'conflict')
 })
+
+test('an extraction that is edited in place after a check is read again, page by page', async () => {
+  const map = await textMap('Synthetic field report', 'No duplicate')
+  const review = pdf.relocatePdf(ref, map, id)
+  const decision = pdf.confirmPdfRelocation(ref, map, id, review.candidates[0], action)
+  const status = () => pdf.revalidatePdfConfirmation(decision, map, id).status
+  assert.equal(status(), 'valid')
+  const [, second] = map.pages
+  const {text} = second
+  second.text = 'Synthetic'
+  assert.equal(status(), 'reopenReview')
+  second.text = text
+  assert.equal(status(), 'valid')
+  // Another object with other text at the same place, a page object used twice, and a page that never gives the same text.
+  map.pages[1] = {...second, text: 'Synthetic'}
+  assert.equal(status(), 'reopenReview')
+  const twice = await textMap('Synthetic', 'Synthetic')
+  twice.pages[1] = Object.assign(Object.create(twice.pages[0]), {page: 2})
+  assert.equal(pdf.relocatePdf(ref, twice, id).multipleMatches, true)
+  let reads = 0
+  Object.defineProperty(second, 'text', {enumerable: true, get: () => (++reads % 2 ? text : 'Synthetic')})
+  map.pages[1] = second
+  for (let i = 0; i < 4; i++) assert.equal(status(), i % 2 ? 'reopenReview' : 'valid')
+})
+
+/** Two inputs that only one rule stops: a list with two real matches, and a page over the character limit. */
+const refusals = async () => ({
+  twice: await textMap('Synthetic Synthetic'),
+  long: await pdf.extractPdf({numPages: 2, getPage: async page => ({view: [0, 0, 100, 100], getTextContent: async () => ({items: [
+    {str: page === 1 ? 'Synthetic' : 'x'.repeat(50), transform: [10, 0, 0, 10, 10, 10], width: 70, height: 10}]})})}, {maxCharsPerPage: 20}),
+})
+
+test('a candidate that was moved to another real match is refused, and so is any page over the character limit', async () => {
+  const {twice, long} = await refusals()
+  const [a, b] = pdf.relocatePdf(ref, twice, id).candidates
+  const moved = {...a, start: b.start, end: b.end}
+  assert.deepEqual(pdf.confirmPdfRelocation(ref, twice, id, moved, action), {status: 'reopenReview', reasons: ['staleCandidate']})
+  assert.equal(pdf.confirmPdfRelocation(ref, twice, id, b, action).anchor.start, 10)
+  assert.equal(long.truncated, false, 'the page list is complete; one page is not')
+  const [choice] = pdf.relocatePdf(ref, long, id).candidates
+  assert.deepEqual(pdf.confirmPdfRelocation(ref, long, id, choice, action), {status: 'reopenReview', reasons: ['truncatedPages', 'staleCandidate']})
+})

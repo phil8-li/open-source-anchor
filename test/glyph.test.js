@@ -81,3 +81,18 @@ test('viewer renders a PDF.js page at overlay scale and suppresses underlying re
   const broken = {...page, render: () => { throw Error('private renderer details') }}
   await assert.rejects(renderPdfPage(broken, canvas), /^Error: page rendering failed$/)
 })
+
+test('one line that does not match its operator declines glyph widths for the whole page', async () => {
+  const glyphs = text => [Array.from(text, unicode => ({unicode, width: widths[unicode]}))]
+  const precision = async (...shown) => {
+    const extraction = await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+      getTextContent: async () => ({items: ['iW', 'lM'].map((str, i) => ({str, dir: 'ltr', width: 10, height: 10, transform: [10, 0, 0, 10, 10 + 30 * i, 10]}))}),
+      getOperatorList: async () => ({fnArray: shown.map(() => 44), argsArray: shown.map(glyphs)})})})
+    return [0, 2].map(start => highlight(extraction, {page: 1, start, end: start + 1}).boxes[0].geometryPrecision)
+  }
+  assert.deepEqual(await precision('iW', 'lM'), ['glyph', 'glyph'])
+  // The first line fits in each of these. Its widths could still belong to other characters, so none is used.
+  for (const shown of [['iW', 'Ml'], ['iW'], ['iW', 'lM', 'il'], ['iW', 'l', 'M'], ['Ml', 'iW']]) {
+    assert.deepEqual(await precision(...shown), ['uniform-fallback', 'uniform-fallback'], shown.join(' '))
+  }
+})

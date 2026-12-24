@@ -8,7 +8,7 @@
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
 import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
 import {confirmRelocation, relocate, resolve} from './index.js'
-import {candidateId, decisionId, fingerprint, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
+import {candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
   codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
@@ -241,12 +241,12 @@ export async function extractPdf(pdfDocument, options) {
 }
 
 /** Snapshot of the OCR evidence of one page, under the rules applyOcrResults() has for new evidence. */
-function readOcr(ocr, text) {
+function readOcr(ocr, text, page) {
   const {text: read, confidence, ambiguities, spans} = isRecord(ocr) ? ocr : {}
   if (read !== text || !isScore(confidence) || !Array.isArray(ambiguities) || !Array.isArray(spans)) fail('invalid extraction')
   const flags = Array.from(ambiguities)
   if (!flags.every(isText)) fail('invalid extraction')
-  const length = spans.length ? codePointLength(text) : 0
+  const length = spans.length ? pageLength(page, text) : 0
   let previous = 0
   return {confidence, ambiguities: flags, spans: Array.from(spans, item => {
     const {start, end, confidence: score} = isRecord(item) ? item : {}
@@ -279,8 +279,8 @@ function readExtraction(extraction) {
     if (!ok || (incompleteText !== undefined && (incompleteText !== true || status !== 'extracted' || rawOcr !== undefined)))
       fail('invalid extraction')
     if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
-    const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text)
-    return {page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
+    const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text, p)
+    return {owner: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')

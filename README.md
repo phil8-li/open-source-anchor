@@ -15,9 +15,19 @@ Use `relocatePdf(ref, extraction, identity)` from `open-source-anchor/pdf`. Only
 candidate call `confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})`.
 A `confirmed` result can still have `coverage: 'partial'`, `missingPages: [2]` and `uniquenessProven: false`.
 Store the whole decision as JSON and call `revalidatePdfConfirmation(decision, extraction, identity)` on every use.
-For anchor-only stores use `serializePdfAnchor`, `deserializePdfAnchor` and `verifyPdfAnchor`.
+`uniquenessProven` means that every page was read and the text holds one exact match. A copy that breaks to a new line is
+not counted. For anchor-only stores use `serializePdfAnchor`, `deserializePdfAnchor` and `verifyPdfAnchor`.
 A `reopenReview` result is never an approval. Re-extract after a page limit. Fingerprints detect changes to
 extracted text and coverage; they are neither file hashes nor authentication. Hosts own version IDs and human consent.
+
+To confirm a passage in the version it was selected from, or to decide again after the reading of that version changed, add one
+option. No other version is needed:
+
+~~~javascript
+const {candidates} = relocatePdf(ref, extraction, identity, {includeSameRevision: true})
+~~~
+
+The candidates are then confirmed as above. See [the recipe](docs/INTEGRATION.md#confirm-a-passage-in-its-own-version).
 
 ## Try the review desk
 
@@ -26,6 +36,14 @@ project run `node node_modules/open-source-anchor/demo/serve.mjs` (the SVG fixtu
 Select the first quote and confirm its page 1 candidate. Request simulated OCR: the same sentence appears
 on page 2. Compare both contexts and select again or reject. Try the failure checkbox, then retry, or
 choose the third quote to see the empty result. No data leaves the local app. Use `?svg` for the fallback.
+
+## Build your own review screen
+
+`/demo/review/` on the same server is a reference integration on the public entry points: saved decisions, two tabs,
+OCR that adds a duplicate, changed and removed pages, rotated and vertical text, password-protected and damaged files.
+It shows the chosen occurrence and the coverage of the whole document as two separate facts, with one next step.
+Read [the integration guide](docs/INTEGRATION.md) for the storage contract, the recovery states and what stays with your
+product: identity, storage, permissions and OCR quality.
 
 ## Run locally
 
@@ -39,7 +57,7 @@ npm pack
 
 `npm test` runs the PDF tests against the optional `pdfjs-dist` devDependency, so run `npm ci` first in a clone. The core needs no installation.
 
-Use the filename printed by `npm pack` in a separate ESM project, for example `npm install /absolute/path/to/open-source-anchor-0.3.0.tgz`. Import using the package name. No npm registry availability is implied.
+Use the filename printed by `npm pack` in a separate ESM project, for example `npm install /absolute/path/to/open-source-anchor-0.5.0.tgz`. Import using the package name. No npm registry availability is implied.
 
 ~~~js
 import {anchor,resolve} from 'open-source-anchor'
@@ -128,6 +146,10 @@ const result = resolvePdf(ref, v2, {scope: 'demo', id: 'report', version: '2'})
 if (result.status === 'candidate') console.log(highlight(v2, result.candidate).boxes)
 ~~~
 
+A page that shows text which PDF.js leaves out of the page text has `incompleteText: true`: text in a font it could not load, or
+in a form field, a note or a stamp, also when the file holds that text without a picture of it. PDF.js reports no error, so the page counts as uncertain and a match is never called unique. Chinese, Japanese and Korean files often need the PDF.js
+character maps: see [the integration guide](docs/INTEGRATION.md#chinese-japanese-and-korean-fonts).
+
 Pages are physical PDF pages; labels are reported but never used for addressing. Each box has `pdf` (user-space units before `/Rotate`, identical at 0, 90, 180 and 270 degrees) and `normalized` (fractions of the displayed page after the CropBox and `/Rotate`, origin top-left), plus `visibility`. A page without a text layer (a scan) returns `needsExtraction`, never `missing`. `extractPdf(pdfDocument)` accepts an already loaded PDF.js document. PDF.js errors, thrown or rejected, become `invalid PDF`. A page box or text quad past the largest PDF number (3.403e38) becomes an `error` gap or throws `invalid extraction`, so no output number is `Infinity` or `NaN`.
 
 PDF.js 6.5.438 targets Node ≥22.13 or ≥24. Use `npm install pdfjs-dist@6.5.438` in a consuming project
@@ -137,9 +159,10 @@ not a measurement. OCR results without geometry have no overlay, not a fabricate
 
 `applyOcrResults(extraction, [{page: 2, text: '日期 2O26', confidence: 0.7, spans: [], ambiguities: ['O or zero']}])`
 returns a new map. Low confidence or any ambiguity leaves `uncertainPages` and prevents uniqueness.
+Stored OCR evidence is checked in the same way when an extraction is read back.
 See [migration](docs/MIGRATION.md), [examples and limitations](docs/ABOUT.md), [benchmarks](docs/BENCHMARKS.md)
 and the [changelog](CHANGELOG.md).
 
 ## Start contributing
 
-Read [AGENTS.md](AGENTS.md), [handoff](docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md) (requirement-to-test matrix), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md) and [roadmap](docs/ROADMAP.md). See the API: [core](index.d.ts), [W3C](w3c.d.ts), [PDF](pdf.d.ts). [MIT](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md).
+Read [AGENTS.md](AGENTS.md), [handoff](docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md) (requirement-to-test matrix), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), [integration](docs/INTEGRATION.md) and [roadmap](docs/ROADMAP.md). See the API: [core](index.d.ts), [W3C](w3c.d.ts), [PDF](pdf.d.ts). [MIT](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md).

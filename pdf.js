@@ -6,17 +6,21 @@
 //   pdf         PDF user space in unscaled units, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
-import {advancesFor, fractions, glyphRuns} from './internal/glyphs.js'
-import {confirmRelocation, relocate, resolve} from './index.js'
-import {candidateId, decisionId, fingerprint, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
+import {annotationsShowText} from './internal/annotations.js'
+import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
+import {relocate, resolve} from './index.js'
+import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
+import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isWellFormedString, keysWithin, ownFields,
-  readAnchor, readOptions, readSource,
+  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
+  ownFields, readAnchor, readOptions, readSource,
 } from './internal/text.js'
 
 const LIMITS = Object.freeze({glyphMetrics: v => typeof v === 'boolean', maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
 const DEFAULT_LIMITS = Object.freeze({glyphMetrics: true, maxPages: 1000, maxCharsPerPage: 1_000_000})
+const REVIEW_RULES = Object.freeze({...LISTING_RULES, includeSameRevision: v => typeof v === 'boolean'})
+const REVIEW_DEFAULTS = Object.freeze({...LISTING, includeSameRevision: false})
 const MAX_DOCUMENT_PAGES = 100000
 const ROTATIONS = Object.freeze([0, 90, 180, 270])
 const STATUSES = Object.freeze(['extracted', 'needsExtraction'])
@@ -135,8 +139,11 @@ function quadOf({transform: t, width: w, height: h, ascent: rise, descent: fall,
   const height = finite(h) && h > 0 ? h : upLength
   const ascent = finite(rise) && rise > 0 ? rise : DEFAULT_ASCENT
   const descent = finite(fall) && fall <= 0 ? fall : DEFAULT_DESCENT
-  const bottom = [e + up[0] * descent * height, f + up[1] * descent * height]
-  const top = [e + up[0] * ascent * height, f + up[1] * ascent * height]
+  // Across the line: font descent and ascent from the baseline. A vertical run has no baseline: its origin is the middle
+  // of the column (ISO 32000-1, 9.7.4.3), so the box is one em wide around it.
+  const [low, high] = direction === 'ttb' ? [-0.5, 0.5] : [descent, ascent]
+  const bottom = [e + up[0] * low * height, f + up[1] * low * height]
+  const top = [e + up[0] * high * height, f + up[1] * high * height]
   const run = [dir[0] * width, dir[1] * width]
   const quad = [bottom[0], bottom[1], bottom[0] + run[0], bottom[1] + run[1], top[0] + run[0], top[1] + run[1], top[0],
     top[1]].map(v => round(v, 4))
@@ -197,17 +204,16 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
     if (length > maxChars) return gap(page, label, 'limit', geometry)
   }
   if (!text.trim()) return gap(page, label, 'noText', geometry) // scanned or blank: needs OCR, never "missing"
+  const {runs, lostText} = await readOperators(pdfPage) // always read: coverage must not depend on a geometry option
+  const incomplete = lostText || await annotationsShowText(pdfPage)
   if (glyphMetrics) {
-    const runs = await glyphRuns(pdfPage)
-    const aligned = runs.length === items.length && items.every((item, i) => item.str === runs[i].text)
+    const paired = alignRuns(items, runs)
     for (const [i, span] of spans.entries()) {
-      const item = items[i]
-      const widths = item.advances ?? (aligned && span.dir === 'ltr' ? runs[i].widths : null)
-      const advances = advancesFor(widths, span.end - span.start)
+      const advances = advancesFor(items[i].advances ?? paired[i], span.end - span.start)
       if (advances) span.advances = advances
     }
   }
-  return {page, label, ...geometry, status: 'extracted', text, spans}
+  return {page, label, ...geometry, status: 'extracted', ...(incomplete ? {incompleteText: true} : {}), text, spans}
 }
 
 /**
@@ -239,6 +245,23 @@ export async function extractPdf(pdfDocument, options) {
   return {...extraction, extractionId: fingerprint(extraction)}
 }
 
+/** Snapshot of the OCR evidence of one page, under the rules applyOcrResults() has for new evidence. */
+function readOcr(ocr, text, page) {
+  const {text: read, confidence, ambiguities, spans} = isRecord(ocr) ? ocr : {}
+  if (read !== text || !isScore(confidence) || !Array.isArray(ambiguities) || !Array.isArray(spans)) fail('invalid extraction')
+  const flags = Array.from(ambiguities)
+  if (!flags.every(isText)) fail('invalid extraction')
+  const length = spans.length ? pageLength(page, text) : 0
+  let previous = 0
+  return {confidence, ambiguities: flags, spans: Array.from(spans, item => {
+    const {start, end, confidence: score} = isRecord(item) ? item : {}
+    if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length || !isScore(score))
+      fail('invalid extraction')
+    previous = end
+    return {start, end, confidence: score}
+  })}
+}
+
 /**
  * Validate an extraction and return a snapshot of its page-level fields, each read once. Spans stay unread here: only
  * highlight() needs them, for one page. Throws 'invalid extraction'.
@@ -251,21 +274,18 @@ function readExtraction(extraction) {
   if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || list?.length !== pageCount || !listed)
     fail('invalid extraction')
   const pages = list.map((p, i) => {
-    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, text, spans} = isRecord(p) ? p : {}
+    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, incompleteText, text, spans} = isRecord(p) ? p : {}
     const view = status === 'extracted' ? readView(rawView) : null
     const ok = finite(userUnit) && userUnit > 0 && userUnit <= 75000 && page === i + 1 &&
       STATUSES.includes(status) && isWellFormedString(text) && Array.isArray(spans) &&
       (status === 'extracted'
         ? ROTATIONS.includes(rotation) && view !== null && text.trim().length > 0
         : REASONS.includes(reason) && text === '' && spans.length === 0)
-    if (!ok) fail('invalid extraction')
-    let ocr = null
-    if (rawOcr !== undefined) {
-      try { ocr = structuredClone(rawOcr) } catch { fail('invalid extraction') }
-      if (status !== 'extracted' || ocr?.text !== text || !Array.isArray(ocr.ambiguities) || !Array.isArray(ocr.spans))
-        fail('invalid extraction')
-    }
-    return {page, status, reason, rotation, userUnit, view, text, spans, ocr}
+    if (!ok || (incompleteText !== undefined && (incompleteText !== true || status !== 'extracted' || rawOcr !== undefined)))
+      fail('invalid extraction')
+    if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
+    const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text, p)
+    return {[OWNER]: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
@@ -378,8 +398,9 @@ function reviewInput(extraction, identity) {
   return {map, source, extractionId, inconsistent}
 }
 
-function uncertain({ocr}) {
-  return ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span?.confidence !== 1))
+/** A page whose text was read but cannot support a claim about the whole page. */
+function uncertain({ocr, incompleteText}) {
+  return incompleteText || ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span.confidence !== 1))
 }
 
 function coverage(input, multipleMatches, found = true) {
@@ -401,21 +422,26 @@ function multiple(source, quote) {
   return false
 }
 
+/**
+ * List where the quote occurs, for a person to choose. Inside one revision there is nothing to list, unless the caller asks
+ * for it with `includeSameRevision`: then the review has the same shape and the same rules as for another revision.
+ */
 export function relocatePdf(ref, extraction, identity, options) {
   const input = reviewInput(extraction, identity)
   const saved = isRecord(ref) && ('decisionId' in ref || 'coverage' in ref) ? readDecisionAnchor(ref) : null
   const at = readAnchor(saved ?? ref, input.source)
-  const review = relocate(at, input.source, options)
+  const {includeSameRevision, ...listing} = readOptions(options, REVIEW_RULES, REVIEW_DEFAULTS)
+  const review = includeSameRevision ? listOccurrences(at, input.source, listing) : relocate(at, input.source, listing)
   const verified = review.status === 'verified'
   const matches = review.status === 'ambiguous' || (verified && multiple(input.source, at.quote))
   const binding = coverage(input, matches, verified || review.candidates.length > 0)
-  if (saved && at.version === input.source.version) {
+  if (saved && !includeSameRevision && at.version === input.source.version) {
     const reasons = changes(saved, input, binding)
     if (!verified) reasons.push('staleCandidate')
     if (reasons.length) return reopen(...reasons)
   }
   if (input.inconsistent) fail('invalid extraction')
-  // On the same revision there is no relocation candidate, and an unread page cannot establish a conflict.
+  // An unread page cannot establish that the quote is missing or that it changed.
   if ((review.status === 'missing' && binding.coverage === 'partial') ||
     (review.status === 'conflict' && (binding.missingPages.includes(at.page) || binding.uncertainPages.includes(at.page)))) review.status = 'needsExtraction'
   const candidates = review.candidates.map(c => {
@@ -458,7 +484,7 @@ export function confirmPdfRelocation(ref, extraction, identity, choice, action) 
     if (reasons.length) return reopen(...reasons, 'staleCandidate')
     const {quote, candidateId: selected, ...core} = c
     for (const key of Object.keys(binding)) delete core[key]
-    const local = confirmRelocation(at, input.source, core)
+    const local = confirmOccurrence(at, input.source, core, true)
     const anchor = {...local.anchor, ...binding}
     return seal({status: 'confirmed', ...binding, anchor: {...anchor, decisionId: decisionId(anchor)}})
   } catch { return reopen('staleCandidate') }

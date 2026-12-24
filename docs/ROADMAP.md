@@ -1,8 +1,10 @@
 # Delivery sequence
 
 - Baseline: SA-01..07, plain text, page selectors, extraction and human relocation.
-- First review: SA-08, local confirmation versus complete coverage.
-- Stacked review: SA-09..14, measured advances, local OCR, spans, decision history, viewer and demo.
+- Then: SA-08, local confirmation versus complete coverage.
+- Then: SA-09..14, measured advances, local OCR, spans, decision history, viewer and demo. On `main` as 0.3.0.
+- In review: SA-15, the reference integration, as 0.4.0.
+- In review: SA-16, review inside one version, as 0.5.0.
 
 ## Before release
 
@@ -11,6 +13,11 @@ consumer, [benchmarks](BENCHMARKS.md) and keyboard/mobile behavior. No version t
 
 ## Open work
 
-Measure complex shaping, real vertical layouts and mixed-script font substitution beyond the controlled
-fixture. Add browser matrix testing, accessible assistive-technology review and encrypted-PDF workflows.
+- Measure complex shaping, ligatures, adjusted letter spacing and right-to-left ink. They still use the approximate split.
+- Vertical text with its own origin table (`/W2`) and rotated Latin inside vertical lines.
+- Read the text of form fields and notes instead of only reporting that it was not read.
+- Offer a separate search that ignores line breaks. It must stay a suggestion, never a proof.
+- Detect text lost when PDF.js repairs a damaged page without a report.
+- Review with real screen readers, native Safari, and Firefox on macOS and Windows.
+
 Define persistence and identity policy in the consuming product, not in the core. OCR quality is a host concern.

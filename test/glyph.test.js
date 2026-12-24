@@ -63,7 +63,7 @@ test('RTL mirrors advances, TTB runs down the page, unusable widths never claim 
     return highlight(map, {page: 1, start: 0, end: 1}).boxes[0]
   }
   assert.deepEqual((await box('rtl', [1, 3])).pdf, [50, 68, 60, 78])
-  assert.deepEqual((await box('ttb', [1, 3])).pdf, [18, 60, 28, 70])
+  assert.deepEqual((await box('ttb', [1, 3])).pdf, [15, 60, 25, 70]) // SA-15: a vertical origin is the middle of the column
   for (const advances of [undefined, [1], [-2, 1], [0, 0], [NaN, 1]]) {
     const fallback = await box('ltr', advances)
     assert.equal(fallback.geometryPrecision, 'uniform-fallback')
@@ -80,4 +80,19 @@ test('viewer renders a PDF.js page at overlay scale and suppresses underlying re
   assert.equal(canvas.height, 120)
   const broken = {...page, render: () => { throw Error('private renderer details') }}
   await assert.rejects(renderPdfPage(broken, canvas), /^Error: page rendering failed$/)
+})
+
+test('one line that does not match its operator declines glyph widths for the whole page', async () => {
+  const glyphs = text => [Array.from(text, unicode => ({unicode, width: widths[unicode]}))]
+  const precision = async (...shown) => {
+    const extraction = await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+      getTextContent: async () => ({items: ['iW', 'lM'].map((str, i) => ({str, dir: 'ltr', width: 10, height: 10, transform: [10, 0, 0, 10, 10 + 30 * i, 10]}))}),
+      getOperatorList: async () => ({fnArray: shown.map(() => 44), argsArray: shown.map(glyphs)})})})
+    return [0, 2].map(start => highlight(extraction, {page: 1, start, end: start + 1}).boxes[0].geometryPrecision)
+  }
+  assert.deepEqual(await precision('iW', 'lM'), ['glyph', 'glyph'])
+  // The first line fits in each of these. Its widths could still belong to other characters, so none is used.
+  for (const shown of [['iW', 'Ml'], ['iW'], ['iW', 'lM', 'il'], ['iW', 'l', 'M'], ['Ml', 'iW']]) {
+    assert.deepEqual(await precision(...shown), ['uniform-fallback', 'uniform-fallback'], shown.join(' '))
+  }
 })

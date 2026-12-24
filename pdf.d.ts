@@ -29,7 +29,21 @@ export interface PdfPageLike {
   view: readonly number[]
   userUnit?: number
   rotate?: number
+  /**
+   * PDF.js font registry. A font that failed to load is stored as a string. A page object with an operator list needs it
+   * too: without it nobody can tell which text was lost, and the page gets `incompleteText`.
+   */
+  commonObjs?: {has(id: string): boolean; get(id: string): unknown}
+  /**
+   * Used to measure glyphs and to find text that `getTextContent` leaves out. Leave it out only when you know that the text
+   * content is the whole page. If it is present but fails, the page gets `incompleteText`.
+   */
   getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
+  /**
+   * Used to find text of form fields, notes and stamps that PDF.js does not draw. Leave it out only when you know that the
+   * page has none. If it is present but fails, the page gets `incompleteText`.
+   */
+  getAnnotations?(params?: {intent?: string}): Promise<readonly unknown[]>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
 }
 /** The parts of a PDF.js PDFDocumentProxy the adapter reads. A real PDFDocumentProxy fits. */
@@ -55,6 +69,13 @@ export type ExtractedPage = {
   /** Displayed size in points after /Rotate. */
   size: PdfPageSize
   status: 'extracted'
+  /**
+   * Present only when `text` is not known to be the whole page: it shows text in a font PDF.js could not load (often a
+   * Chinese font that needs `cMapUrl`), an annotation on it shows text (a filled form field, a note, a stamp; not the
+   * description of a link), or its operator list or annotations could not be read. PDF.js reports none of these. The page is
+   * uncertain and coverage is partial.
+   */
+  incompleteText?: true
   text: string
   spans: PdfSpan[]
 }
@@ -114,7 +135,8 @@ export function loadPdfJs(): Promise<PdfJsLike>
  * Open PDF bytes with PDF.js, extract, then destroy. Any Uint8Array works, including a Node.js Buffer; the bytes are
  * copied into a private plain Uint8Array. Rejects with 'invalid PDF data', 'invalid options',
  * 'pdfjs-dist is not installed', 'pdfjs-dist failed to load', 'invalid PDF' (malformed, encrypted, no pages, or any
- * PDF.js error) or 'page limit exceeded'.
+ * PDF.js error) or 'page limit exceeded'. To ask for a password, open the file with PDF.js yourself and pass the document
+ * to extractPdf(): see docs/INTEGRATION.md.
  */
 export function extractPdfBytes(data: Uint8Array, options?: ExtractOptions): Promise<PdfExtraction>
 /** Extract from a loaded PDF.js document. Rejects with 'invalid options', 'invalid PDF document' or 'page limit exceeded'. */
@@ -143,7 +165,12 @@ export type PdfCoverage = {
   readonly coverage: 'partial' | 'complete'
   readonly missingPages: readonly number[]
   readonly uncertainPages: readonly number[]
+  /**
+   * True when every page was read and the text holds the quote as one exact character sequence. A copy that breaks to a new
+   * line, or differs in any character, is another sequence and is not counted. Neither is text inside a picture.
+   */
   readonly uniquenessProven: boolean
+  /** True when the text that was read holds the exact quote more than once. */
   readonly multipleMatches: boolean
 }
 export type PdfCandidate = Readonly<RelocationCandidate & PdfCoverage & {quote: string; candidateId: string}>
@@ -156,8 +183,27 @@ export type ReviewReason = 'humanSelectionRequired' | 'sourceRevisionChanged' | 
   'extractionChanged' | 'coverageChanged' | 'duplicateQuoteRevealed' | 'staleCandidate'
 export type ReopenReview = {readonly status: 'reopenReview'; readonly reasons: readonly ReviewReason[]}
 export type PdfValidation = ReopenReview | (PdfCoverage & {readonly status: 'valid'; readonly anchor: PdfAnchor})
-export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview | ReopenReview
-export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview
+export type PdfRelocateOptions = RelocateOptions & {
+  /**
+   * Also list the exact occurrences when the anchor comes from this same revision: for a first confirmation, and for a
+   * new decision after the reading changed. The place it came from is one of them; compare `from`. Default false.
+   */
+  includeSameRevision?: boolean
+}
+/**
+ * List exact candidates in one extraction, with its coverage. With `includeSameRevision` the result is always a PdfReview:
+ * `candidate`, `ambiguous`, `missing` or `needsExtraction`. To learn why a saved decision ended, use
+ * revalidatePdfConfirmation(). Throws 'invalid extraction', 'invalid document', 'wrong document', 'invalid anchor',
+ * 'invalid confirmation' or 'invalid options'.
+ */
+export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity,
+  options: PdfRelocateOptions & {includeSameRevision: true}): PdfReview
+export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfRelocateOptions): PdfReview | ReopenReview
+export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfRelocateOptions): PdfReview
+/**
+ * Accept one listed candidate after a person chose it, also one from the anchor's own revision. A candidate that was
+ * changed, or that was listed for another reading, gives `reopenReview`.
+ */
 export function confirmPdfRelocation(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfCandidate,
   action: {humanSelected: true}): PdfConfirmation | ReopenReview
 export function revalidatePdfConfirmation(decision: PdfConfirmation, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation

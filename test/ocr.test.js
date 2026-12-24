@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {anchor} from '../index.js'
-import {extractPdfBytes, confirmPdfRelocation, relocatePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
+import {extractPdfBytes, confirmPdfRelocation, highlight, pdfSource, relocatePdf, resolvePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
 import {applyOcrResults, createOcrAdapter} from '../ocr.js'
 import {twoPagePdf} from '../fixtures/synthetic-pdf.js'
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {bilingualPdf, bilingualScan} from '../fixtures/scan.js'
+import {throwsClean} from './helpers.js'
 
 const identity = {scope: 'lab', id: 'field-report', version: '2'}
 const original = anchor({...identity, version: '1', pages: ['Synthetic']}, {page: 1, start: 0, end: 9})
@@ -81,4 +82,36 @@ test('an OCR confidence change alone invalidates a complete decision even with i
   assert.notEqual(before.extractionId, after.extractionId)
   assert.ok(revalidatePdfConfirmation(decision, after, identity).reasons.includes('coverageChanged'))
   assert.equal(relocatePdf(decision.anchor, after, identity).status, 'reopenReview')
+})
+
+test('stored OCR evidence is checked as strictly as new OCR evidence, with the documented error', () => {
+  const good = applyOcrResults(mixed, [{page: 2, text: 'Synthetic copy', confidence: 1, ambiguities: ['smudge'],
+    spans: [{start: 0, end: 9, confidence: 1}, {start: 10, end: 14, confidence: 0.5}]}])
+  const span = {start: 0, end: 9, confidence: 1}
+  const holes = [span]
+  holes.length = 2
+  const cases = {
+    text: ['Another text', 7], confidence: ['1', NaN, -0.1, 1.1, null, undefined, 1n],
+    ambiguities: [null, 'x', [null], [''], [3], [{}], Array(1), {length: 0}],
+    spans: [null, 'x', [null], [42], [[]], holes, Array(1), {length: 0}, [{...span, start: -1}], [{...span, start: 0.5}], [{...span, end: 0}],
+      [{...span, end: 15}], [{...span, confidence: '1'}], [{...span, confidence: 2}], [{start: 0, end: 9}], [{...span, start: 5}, span]],
+  }
+  const calls = [map => pdfSource(map, identity), map => relocatePdf(original, map, identity), map => resolvePdf(original, map, identity),
+    map => highlight(map, {page: 1, start: 0, end: 3})]
+  for (const [key, values] of Object.entries(cases)) for (const value of values) {
+    const map = structuredClone(good)
+    map.pages[1].ocr[key] = value
+    for (const call of calls) throwsClean(() => call(map), 'invalid extraction')
+    assert.deepEqual(revalidatePdfConfirmation(local, map, identity), {status: 'reopenReview', reasons: ['staleCandidate']})
+    throwsClean(() => applyOcrResults(map, []), 'invalid OCR result')
+  }
+  for (const ocr of [null, 'x', [], {}]) {
+    const map = structuredClone(good)
+    map.pages[1].ocr = ocr
+    throwsClean(() => pdfSource(map, identity), 'invalid extraction')
+  }
+  // What the library wrote is still accepted, also with a host's own keys and in another key order.
+  const map = JSON.parse(JSON.stringify(good))
+  map.pages[1].ocr = Object.fromEntries(Object.entries({...map.pages[1].ocr, engine: 'local'}).reverse())
+  assert.equal(relocatePdf(original, map, identity).extractionId, good.extractionId)
 })

@@ -40,6 +40,9 @@ export const isWellFormedString = value => typeof value === 'string' && value.is
 
 export const isSafeInteger = Number.isSafeInteger
 
+/** An OCR confidence. */
+export const isScore = value => Number.isFinite(value) && value >= 0 && value <= 1
+
 /** Validate a core Source and return a snapshot {scope, id, version, pages}, each field read once. 'invalid document'. */
 export function readSource(doc) {
   if (!isRecord(doc)) fail('invalid document')

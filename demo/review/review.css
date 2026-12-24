@@ -1,0 +1,46 @@
+/* Additions for the reference integration. Colors, type and spacing come from demo/style.css. */
+.picker { justify-content: flex-start; margin-bottom: 1rem; }
+.picker .primary, .password .primary { flex: none; }
+.picker label, .password label { font-weight: 650; }
+select, input[type=password] {
+  min-height: 2.65rem;
+  max-width: 100%;
+  padding: .4rem .7rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid #6b7d7a;
+  border-radius: var(--radius-sm);
+}
+select {
+  appearance: none; /* WebKit draws its own 23px control and ignores the height */
+  padding-right: 2.2rem;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23152b30' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right .8rem center / .75rem;
+}
+input[type=password] { width: min(16rem, 100%); height: auto; }
+#status {
+  margin-bottom: 1rem;
+  padding: .75rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--foam);
+  color: var(--sea);
+}
+#status:empty { display: none; }
+#status[data-state=attention] { background: var(--amber); color: #67470d; }
+#recovery p { margin: .5rem 0 1rem; }
+.password { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+#recovery .password p { flex-basis: 100%; margin: 0; }
+.next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; padding: 1rem 1.35rem; margin-bottom: 1.15rem; }
+.next .primary { flex: none; }
+#paper { max-width: 100%; margin: auto; }
+#paper .approximate { stroke-dasharray: 5 3; fill-opacity: .45; }
+.page-text { margin: 0 1.3rem 1rem; }
+#page-text { white-space: pre-line; overflow-wrap: anywhere; margin-top: .6rem; color: var(--ink); }
+blockquote { margin: .5rem 0 0; font: 1.15rem/1.5 Georgia, serif; overflow-wrap: anywhere; }
+.facts { display: grid; gap: .6rem; margin: 1rem 0 0; }
+.facts > div { border-left: 4px solid var(--paper-edge); padding: .1rem 0 .1rem .8rem; }
+.facts > div[data-state=done] { border-color: var(--sea); }
+.facts > div[data-state=attention] { border-color: #926000; }
+.facts dt { font-size: .86rem; font-weight: 650; color: var(--muted-foreground); }
+.facts dd { margin: 0; }
+#discard { margin-top: .8rem; }

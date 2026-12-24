@@ -33,6 +33,11 @@ const pdfString = text => {
   return `(${text.replace(/[\\()]/g, c => `\\${c}`)})`
 }
 
+// What each kind of annotation needs besides its box and its picture.
+const ANNOTATIONS = Object.freeze({
+  Widget: n => `/FT /Tx /T (field${n}) /DA (/F1 12 Tf 0 g)`, FreeText: () => '/DA (/F1 12 Tf 0 g)', Stamp: () => '', Square: () => '',
+})
+
 function contentStream(page) {
   const ops = []
   for (const line of page.lines ?? []) {
@@ -49,7 +54,9 @@ function contentStream(page) {
  * Build a PDF 1.4 file.
  * @param {object} spec
  * @param {Array<{lines?: Array<{x:number,y:number,size?:number,text:string}>, image?: boolean|number[],
- *   rotate?: number, mediaBox?: number[], cropBox?: number[]}>} spec.pages
+ *   rotate?: number, mediaBox?: number[], cropBox?: number[],
+ *   annotations?: Array<{subtype:'Widget'|'FreeText'|'Stamp'|'Square', box:number[], size?:number, text?:string}>}>} spec.pages
+ *   an annotation is a filled form field, a note, a stamp or a frame. Its text is on the page but not in the page's own text.
  * @param {number} [spec.rotate] default /Rotate for every page (any multiple of 90 is written as given)
  * @param {number[]} [spec.mediaBox] default MediaBox
  * @param {number[]} [spec.cropBox] default CropBox (omitted when undefined)
@@ -75,6 +82,7 @@ export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, wid
   const image = add(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray ` +
     `/BitsPerComponent 8 /Filter /ASCIIHexDecode /Length ${hex.length} >>\nstream\n${hex}\nendstream`)
   const kids = []
+  const fields = []
   for (const page of pages) {
     const content = contentStream(page)
     const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
@@ -82,15 +90,28 @@ export function syntheticPdf({pages, rotate = 0, mediaBox = LETTER, cropBox, wid
     const crop = page.cropBox ?? cropBox
     const turn = page.rotate ?? rotate
     if (!Number.isInteger(turn) || turn % 90 !== 0) throw new TypeError('rotate must be a multiple of 90')
+    const annotations = (page.annotations ?? []).map(({subtype, box: area, size = 12, text = ''}) => {
+      const [x1, y1, x2, y2] = box(area, 'annotation box')
+      const [w, h] = [num(x2 - x1), num(y2 - y1)]
+      const shown = subtype === 'Square' ? `0 0 ${w} ${h} re S` : `/Tx BMC q BT /F1 ${num(size)} Tf 2 ${num((y2 - y1 - size) / 2 + size * 0.2)} Td ${pdfString(text)} Tj ET Q EMC`
+      const picture = add(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${w} ${h}] /Resources << /Font << /F1 ${font} 0 R >> >> ` +
+        `/Length ${shown.length} >>\nstream\n${shown}\nendstream`)
+      const id = add(`<< /Type /Annot /Subtype /${subtype} ${ANNOTATIONS[subtype](objects.length)} /F 4 ` +
+        `/Rect [${area.map(num).join(' ')}] /AP << /N ${picture} 0 R >> >>`)
+      if (subtype === 'Widget') fields.push(id)
+      return id
+    })
     const resources = `/Font << /F1 ${font} 0 R >>` + (page.image ? ` /XObject << /Im1 ${image} 0 R >>` : '')
     kids.push(add(`<< /Type /Page /Parent ${pageTree} 0 R /MediaBox [${media.map(num).join(' ')}]` +
       (crop ? ` /CropBox [${box(crop, 'cropBox').map(num).join(' ')}]` : '') +
       (page.userUnit ? ` /UserUnit ${num(page.userUnit)}` : '') +
       (turn ? ` /Rotate ${turn}` : '') +
+      (annotations.length ? ` /Annots [${annotations.map(n => `${n} 0 R`).join(' ')}]` : '') +
       ` /Resources << ${resources} >> /Contents ${stream} 0 R >>`))
   }
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${pageTree} 0 R` +
-    (labels ? ' /PageLabels << /Nums [0 << /S /r >> 1 << /S /D >>] >>' : '') + ' >>'
+    (labels ? ' /PageLabels << /Nums [0 << /S /r >> 1 << /S /D >>] >>' : '') +
+    (fields.length ? ` /AcroForm << /Fields [${fields.map(n => `${n} 0 R`).join(' ')}] /DR << /Font << /F1 ${font} 0 R >> >> >>` : '') + ' >>'
   objects[pageTree - 1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`
 
   let out = pages.some(page => page.userUnit) ? '%PDF-1.6\n' : '%PDF-1.4\n'

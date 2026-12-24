@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs'
+import {getDocument, OPS} from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {anchor} from '../index.js'
 import {confirmPdfRelocation, extractPdf, extractPdfBytes, highlight, pdfSource, relocatePdf, resolvePdf,
   revalidatePdfConfirmation} from '../pdf.js'
@@ -10,6 +10,7 @@ import {applyOcrResults} from '../ocr.js'
 import {overlayRects, renderPdfPage} from '../viewer.js'
 import {cjkFont} from '../fixtures/cjk-font.js'
 import {layoutPdf} from '../fixtures/layout-pdf.js'
+import {syntheticPdf} from '../fixtures/synthetic-pdf.js'
 import {rng} from './helpers.js'
 
 const id = {scope: 'lab', id: 'bilingual', version: '2'}
@@ -268,4 +269,78 @@ test('SA-15: painted ink of single characters stays inside its highlight at ever
     }
   }
   assert.ok(worst / SCALE <= 0.3, `ink sticks out by ${worst / SCALE} pt`)
+})
+
+const amount = 'Amount due 1240'
+const amountRef = anchor({...id, version: '1', pages: [amount]}, {page: 1, start: 0, end: 15})
+/** One page with a readable line and one annotation below it. */
+const annotated = (subtype, text, line = amount) => syntheticPdf({mediaBox: [0, 0, 300, 300], pages: [{lines: [{x: 40, y: 220, size: 16, text: line}],
+  ...(subtype ? {annotations: [{subtype, box: [40, 100, 240, 130], size: 16, text}]} : {})}]})
+
+test('SA-15: text shown by a form field, a note or a stamp is not in the page text, so uniqueness is not proven', async () => {
+  for (const subtype of ['Widget', 'FreeText', 'Stamp']) {
+    const file = annotated(subtype, amount)
+    // PDF.js itself is the oracle: it paints the quotation twice and returns it once as text.
+    await opened(file, {}, async doc => {
+      const page = await doc.getPage(1)
+      const {fnArray, argsArray} = await page.getOperatorList()
+      const painted = fnArray.flatMap((fn, i) => fn === OPS.showText ? [argsArray[i][0].map(glyph => glyph.unicode).join('')] : [])
+      assert.deepEqual(painted, [amount, amount], subtype)
+    })
+    const extraction = await extractPdfBytes(file)
+    assert.equal(extraction.pages[0].text, amount)
+    assert.equal(extraction.pages[0].incompleteText, true, subtype)
+    const review = relocatePdf(amountRef, extraction, id)
+    assert.deepEqual([review.status, review.coverage, review.uniquenessProven, review.uncertainPages], ['candidate', 'partial', false, [1]])
+    const decision = confirmPdfRelocation(amountRef, extraction, id, review.candidates[0], human)
+    assert.deepEqual([decision.status, decision.uniquenessProven], ['confirmed', false])
+    // The quotation is only in the annotation: not found is not the same as missing.
+    const only = await extractPdfBytes(annotated(subtype, amount, 'Invoice'))
+    assert.equal(relocatePdf(amountRef, only, id).status, 'needsExtraction', subtype)
+    assert.deepEqual(resolvePdf(amountRef, only, id), {status: 'needsExtraction', pages: [1]})
+    // The host can supply the whole text of the page.
+    const read = applyOcrResults(extraction, [{page: 1, text: `${amount}\n${amount}`, confidence: 1, ambiguities: [], spans: []}])
+    assert.deepEqual([relocatePdf(amountRef, read, id).coverage, relocatePdf(amountRef, read, id).multipleMatches], ['complete', true])
+  }
+})
+
+test('SA-15: an annotation that shows no text leaves the page complete, with the same extraction ID as without it', async () => {
+  const plain = await extractPdfBytes(annotated())
+  for (const [subtype, text] of [['Square', ''], ['Widget', ''], ['Widget', '   '], ['FreeText', '']]) {
+    const extraction = await extractPdfBytes(annotated(subtype, text))
+    assert.equal(extraction.pages[0].incompleteText, undefined, `${subtype} "${text}"`)
+    assert.equal(extraction.extractionId, plain.extractionId)
+    assert.equal(relocatePdf(amountRef, extraction, id).uniquenessProven, true)
+  }
+})
+
+test('SA-15: when the check for lost text cannot run, the page is not counted as completely read', async () => {
+  const glyphs = [{unicode: 'o', width: 5}, {unicode: 'k', width: 5}]
+  const list = (fnArray, argsArray) => async () => ({fnArray, argsArray})
+  const registry = {has: () => true, get: () => ({})}
+  const read = async more => (await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100], commonObjs: registry,
+    getTextContent: async () => ({items: [{str: 'ok', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 10]}]}), ...more})}))
+  const complete = {none: {}, 'a readable list': {getOperatorList: list([37, 44], [['f', 10], [glyphs]])},
+    'no text operator': {getOperatorList: list([], [])}}
+  for (const [name, more] of Object.entries(complete)) assert.equal((await read(more)).pages[0].incompleteText, undefined, name)
+  const failing = {
+    rejected: {getOperatorList: async () => { throw Error('renderer message that must stay private') }},
+    thrown: {getOperatorList() { throw Error('renderer message that must stay private') }},
+    'no list': {getOperatorList: async () => null},
+    'operators that are not a list': {getOperatorList: list({length: 0}, [])},
+    'arguments that are not a list': {getOperatorList: list([], undefined)},
+    'lists of different length': {getOperatorList: list([37, 44], [['f', 10]])},
+    'text without arguments': {getOperatorList: list([37, 44], [['f', 10], null])},
+    'text without glyphs': {getOperatorList: list([37, 44], [['f', 10], ['ok']])},
+    'a font registry that throws': {getOperatorList: list([37, 44], [['f', 10], [glyphs]]), commonObjs: {has() { throw Error('private') }}},
+    'no font registry': {getOperatorList: list([37, 44], [['f', 10], [glyphs]]), commonObjs: undefined},
+  }
+  const okRef = anchor({...id, version: '1', pages: ['ok']}, {page: 1, start: 0, end: 2})
+  for (const [name, more] of Object.entries(failing)) {
+    const extraction = await read(more)
+    assert.equal(extraction.pages[0].text, 'ok', `${name}: the text that was read stays usable`)
+    assert.equal(extraction.pages[0].incompleteText, true, name)
+    assert.equal(relocatePdf(okRef, extraction, id).uniquenessProven, false, name)
+    assert.ok(!JSON.stringify(extraction).includes('private'), name)
+  }
 })

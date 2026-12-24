@@ -7,6 +7,8 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {files, referenceFor, simulatedOcr, withoutCharacterMaps} from '../demo/review/documents.js'
 import {createReview, describeHighlight, describeReview, openPdf} from '../demo/review/host.js'
 import {memoryStorage} from '../demo/review/storage.js'
+import {anchor} from '../index.js'
+import {extractPdf} from '../pdf.js'
 import {encryptedPdf, encryptedPdfPassword} from '../fixtures/encrypted-pdf.js'
 import {rng} from './helpers.js'
 
@@ -248,7 +250,6 @@ test('SA-15 vertical, fallback, unreadable-font and OCR text say how exact the h
 
 test('SA-15 a long list of matches says that more exist', async () => {
   const file = fileOf('fallback')
-  const {extractPdf} = await import('../pdf.js')
   const extraction = await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
     getTextContent: async () => ({items: [{str: file.quote.repeat(12), width: 90, height: 5, transform: [5, 0, 0, 5, 5, 5]}]})})})
   const {record} = await createReview(memoryStorage(), 'k').open({document: file.document, reference: referenceFor(file), extraction})
@@ -446,4 +447,108 @@ test('SA-15 a substitute font that is set through the graphics state is marked a
     getOperatorList: async () => ({fnArray: [9, 9], argsArray: [[[['LW', 1]]], [[['Font', ['f1', 10]]]]]})}
   const fake = {getDocument: () => ({promise: Promise.resolve({numPages: 1, getPage: async () => page}), destroy: async () => {}})}
   assert.deepEqual((await openPdf({pdfjs: fake, bytes: new Uint8Array(1)})).substitutedFontPages, [1])
+})
+
+const invented = {scope: 'lab', id: 'note', version: '2'}
+const savedQuote = anchor({...invented, version: '1', pages: ['stable']}, {page: 1, start: 0, end: 6})
+/** Pages by hand: a string is the text, '' is a scan, 'late' fails after its box was read, null fails before. */
+const pagesOf = (pages, limits) => extractPdf({numPages: pages.length, getPage: async n => {
+  const text = pages[n - 1]
+  if (text === null) throw Error('private')
+  return {view: [0, 0, 100, 100], getTextContent: async () => {
+    if (text === 'late') throw Error('private')
+    return {items: text ? [{str: text, transform: [10, 0, 0, 10, 10, 10], width: 70, height: 10}] : []}
+  }}
+}}, limits)
+const reversed = value => (Array.isArray(value) ? value.map(reversed) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, reversed(item)])) : value)
+
+test('SA-15 a store or a caller that orders keys differently still has the same review', async () => {
+  const {stored, review, record} = await confirmedOnPartial()
+  const input = await inputFor('scan')
+  assert.equal((await review.open({...input, reference: reversed(input.reference)})).status, 'unchanged')
+  stored.set('review', JSON.stringify(reversed(JSON.parse(stored.get('review')))))
+  const before = stored.get('review')
+  const again = await review.open(input)
+  assert.equal(again.status, 'unchanged', 'nothing changed, so nothing is written')
+  assert.equal(stored.get('review'), before)
+  assert.deepEqual(again.record, record)
+  assert.equal(describeReview(again.record).occurrence.status, 'confirmed')
+  for (const change of [{quote: 'x'.repeat(input.reference.quote.length)}, {start: 1, end: input.reference.end + 1}, {version: 'r0'}, {page: 2}]) {
+    assert.equal((await review.open({...input, reference: {...input.reference, ...change}})).problem, 'wrongReview', JSON.stringify(change))
+  }
+})
+
+test('SA-15 what open checks is what it stores: inherited fields are kept, and a value that changes between reads is not', async () => {
+  const extraction = await pagesOf(['was stable', ''])
+  const open = async input => {
+    const stored = new Map()
+    const review = createReview(memoryStorage(stored), 'k')
+    return {opened: await review.open({document: invented, extraction, ...input}), current: await review.current()}
+  }
+  const inherited = await open({reference: Object.create(savedQuote)})
+  assert.equal(inherited.opened.status, 'saved')
+  assert.deepEqual(inherited.current.record?.reference, savedQuote)
+  for (let honest = 0; honest < 6; honest++) {
+    let reads = 0
+    const reference = {...savedQuote, get version() { return reads++ < honest ? '1' : '2' }}
+    const {opened, current} = await open({reference})
+    if (opened.status === 'saved') assert.equal(current.record.reference.version, '1', `after ${honest} reads`)
+    else assert.equal(opened.problem, 'sameVersion')
+  }
+  // Pages may inherit fields in the library. JSON would drop them, so such an extraction is refused, not stored unreadable.
+  const pages = extraction.pages.map(page => Object.create(page))
+  const lost = await open({reference: savedQuote, extraction: {...extraction, pages}})
+  assert.deepEqual([lost.opened.problem, lost.current.record], ['invalidInput', null])
+  const unstorable = {...extraction, pages: extraction.pages.map(page => ({...page, label: 1n}))}
+  assert.equal((await open({reference: savedQuote, extraction: unstorable})).opened.problem, 'invalidInput')
+})
+
+test('SA-15 reopening a file whose page fails earlier than before does not destroy the review', async () => {
+  const [late, early] = [await pagesOf(['was stable', 'late']), await pagesOf(['was stable', null])]
+  assert.equal(late.extractionId, early.extractionId, 'the text is the same: none')
+  const stored = new Map()
+  const review = createReview(memoryStorage(stored), 'k')
+  const {record} = await review.open({document: invented, reference: savedQuote, extraction: late})
+  const read = await review.addOcr(record, [{page: 2, text: 'read by OCR', confidence: 1, ambiguities: [], spans: []}])
+  const saved = await review.confirm(read.record, describeReview(read.record).candidates[0])
+  assert.equal((await review.open({document: invented, reference: savedQuote, extraction: early})).status, 'unchanged')
+  const after = await review.current()
+  assert.equal(after.status, 'unchanged')
+  assert.deepEqual(after.record, saved.record)
+  assert.equal(describeReview(after.record).occurrence.status, 'confirmed')
+})
+
+test('SA-15 a file that was read only up to a limit is refused with a reason, not offered for a decision that cannot be saved', async () => {
+  const refused = {status: 'recovery', problem: 'limitReached', nextAction: 'chooseAnotherFile'}
+  for (const extraction of [await pagesOf(['was stable', 'x'], {maxPages: 1}), await pagesOf(['was stable', 'x'.repeat(50)], {maxCharsPerPage: 20})]) {
+    const stored = new Map()
+    const review = createReview(memoryStorage(stored), 'k')
+    assert.deepEqual(await review.open({document: invented, reference: savedQuote, extraction}), refused)
+    assert.equal(stored.size, 0)
+    const {record} = await review.open({document: invented, reference: savedQuote, extraction: await pagesOf(['was stable'])})
+    assert.deepEqual(await review.open({document: invented, reference: savedQuote, extraction}), refused)
+    assert.deepEqual((await review.current()).record, record)
+  }
+})
+
+test('SA-15 the next step is a page that can be read, and never one that cannot', async () => {
+  const nextAfterConfirm = async pages => {
+    const review = createReview(memoryStorage(), 'k')
+    const {record} = await review.open({document: invented, reference: savedQuote, extraction: await pagesOf(pages)})
+    const {record: decided} = await review.confirm(record, describeReview(record).candidates[0])
+    return describeReview(decided).nextAction
+  }
+  assert.deepEqual(await nextAfterConfirm(['stable', null, '']), {kind: 'readPage', page: 3})
+  assert.deepEqual(await nextAfterConfirm(['stable', null]), {kind: 'chooseAnotherFile'})
+  assert.deepEqual(await nextAfterConfirm(['stable', 'late']), {kind: 'readPage', page: 2})
+  assert.deepEqual(await nextAfterConfirm(['stable', 'x']), {kind: 'none'})
+})
+
+test('SA-15 a quotation that is also in a filled form field is not called the only one', async () => {
+  const {record} = await started('field')
+  const view = describeReview(record)
+  assert.equal(view.candidates.length, 1)
+  assert.deepEqual(view.document.incompletePages, [1])
+  assert.deepEqual([view.document.coverage, view.document.uniquenessProven], ['partial', false])
 })

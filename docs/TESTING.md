@@ -65,7 +65,7 @@ It has not run for 0.5.0. Result for 0.4.0 on 2026-12-23, GitHub Actions, ubuntu
 
 ## Regression history
 
-The 0.3.0 suite has 88 tests, 0.4.0 has 121 and 0.5.0 has 142. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+The 0.3.0 suite has 88 tests, 0.4.0 has 121 and 0.5.0 has 143. For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 

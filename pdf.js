@@ -9,7 +9,7 @@
 import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
-import {candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
+import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
   codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
@@ -283,7 +283,7 @@ function readExtraction(extraction) {
       fail('invalid extraction')
     if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
     const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text, p)
-    return {owner: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
+    return {[OWNER]: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')

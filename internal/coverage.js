@@ -26,10 +26,13 @@ function reading(page, text) {
 const pageDigest = (page, text) => reading(page, text).digest ??= digest(text)
 export const pageLength = (page, text) => reading(page, text).length ??= codePointLength(text)
 
-/** `pages` are the caller's page objects, or snapshots that name them as `owner`. */
+/** On a snapshot of a page: the caller's page object. A symbol, because a host may add keys of any name to its pages. */
+export const OWNER = Symbol('page')
+
+/** `pages` are the caller's page objects, or snapshots that carry them as OWNER. */
 export function fingerprint({pageCount, truncated, needsExtraction, pages}) {
   return 'text-v1:' + digest(JSON.stringify([pageCount, truncated, needsExtraction,
-    pages.map(p => [p.page, p.status, p.reason ?? null, pageDigest(p.owner ?? p, p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
+    pages.map(p => [p.page, p.status, p.reason ?? null, pageDigest(p[OWNER] ?? p, p.text), p.ocr ? [p.ocr.confidence, p.ocr.ambiguities,
       p.ocr.spans.map(s => [s.start, s.end, s.confidence])] : null, ...(p.incompleteText ? ['incompleteText'] : [])])]))
 }
 

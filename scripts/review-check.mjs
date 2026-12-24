@@ -388,13 +388,52 @@ async function run(name) {
       await audit(page, `review-${id}`)
       seen.push(id)
     }
-    assert.match((await view(page)).document, /some text is in a font that cannot be read\. Not proven to be the only match\./)
+    assert.match((await view(page)).document, /some visible text was not read\. Not proven to be the only match\./)
     await page.click('#next'); await page.keyboard.press('Space'); await page.click('#confirm')
     await until(page, () => document.getElementById('next').textContent === 'Read page 1 again')
     await page.keyboard.press('Enter')
     await until(page, () => document.querySelectorAll('.candidate').length === 2)
     assert.match((await view(page)).occurrence, /another copy of the quotation was found/)
     return seen.join(', ')
+  })
+  await check('review page: text in a filled form field is reported as not read, and no step promises to read it', async () => {
+    await openFile(page, 'field')
+    const {document, matches} = await view(page)
+    assert.deepEqual([document, matches], ['0 of 1 page fully read. Page 1: some visible text was not read. Not proven to be the only match.', 1])
+    await audit(page, 'review-field')
+    await page.click('#next'); await page.keyboard.press('Space'); await page.click('#confirm')
+    await until(page, () => document.getElementById('status').textContent.startsWith('Saved. Confirmed on page 1'))
+    assert.equal((await view(page)).next, null)
+    assert.match(await page.textContent('#next-text'), /^Page 1 shows text that cannot be read here, for example in a form field or a note\./)
+    assert.equal(await focus(page), 'reopen')
+    await audit(page, 'review-field-confirmed')
+    await openFile(page, 'table-0')
+    assert.equal((await view(page)).document, '1 of 1 page fully read. The text has one exact match.')
+  })
+  await check('review page: a page that could not be opened is explained and does not stop the page', async () => {
+    await startOver(page)
+    // Another tab saved a review whose second page has no box. The rest of the record is what the host itself writes.
+    const other = await openPage('/demo/review/')
+    await other.evaluate(async () => {
+      const [{extractPdf}, {createReview}, {browserStorage}, {files, referenceFor}] = await Promise.all([import('open-source-anchor/pdf'),
+        import('/demo/review/host.js'), import('/demo/review/storage.js'), import('/demo/review/documents.js')])
+      const [{document, quote}] = files
+      const extraction = await extractPdf({numPages: 2, async getPage(n) {
+        if (n === 2) throw Error('no such page')
+        return {view: [0, 0, 420, 300], getTextContent: async () => ({items: [{str: quote, width: 200, height: 15, transform: [15, 0, 0, 15, 36, 184]}]})}
+      }})
+      await createReview(await browserStorage('open-source-anchor-review'), 'example/test-record').open({document, reference: referenceFor(files[0]), extraction})
+    })
+    await until(page, () => document.getElementById('next').textContent === 'Load latest state')
+    await page.click('#next')
+    await until(page, () => document.getElementById('status').textContent.startsWith('Latest state loaded.'))
+    await page.click('#pages button[value="2"]')
+    assert.equal(await page.textContent('#position'), 'This page could not be opened, so it is not shown.')
+    await audit(page, 'review-no-page')
+    await page.click('#next'); await page.keyboard.press('Space'); await page.click('#confirm')
+    await until(page, () => document.getElementById('status').textContent.startsWith('Saved. Confirmed on page 1'))
+    assert.equal((await view(page)).next, 'Choose another file')
+    await other.close()
   })
   await check('review page: 320 px wide without sideways scrolling', async () => {
     await page.setViewportSize({width: 320, height: 700})

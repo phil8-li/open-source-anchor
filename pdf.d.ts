@@ -29,8 +29,15 @@ export interface PdfPageLike {
   view: readonly number[]
   userUnit?: number
   rotate?: number
-  /** PDF.js font registry. A font that failed to load is stored as a string. */
+  /**
+   * PDF.js font registry. A font that failed to load is stored as a string. A page object with an operator list needs it
+   * too: without it nobody can tell which text was lost, and the page gets `incompleteText`.
+   */
   commonObjs?: {has(id: string): boolean; get(id: string): unknown}
+  /**
+   * Used to measure glyphs and to find text that `getTextContent` leaves out. Leave it out only when you know that the text
+   * content is the whole page. If it is present but fails, the page gets `incompleteText`.
+   */
   getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
 }
@@ -58,8 +65,9 @@ export type ExtractedPage = {
   size: PdfPageSize
   status: 'extracted'
   /**
-   * Present only when the page shows text in a font PDF.js could not load (often a Chinese font that needs `cMapUrl`).
-   * PDF.js drops those characters, so `text` is not the whole page: the page is uncertain and coverage is partial.
+   * Present only when `text` is not known to be the whole page: it shows text in a font PDF.js could not load (often a
+   * Chinese font that needs `cMapUrl`), it shows text in an annotation (a filled form field, a note, a stamp), or its
+   * operator list could not be read. PDF.js reports none of these. The page is uncertain and coverage is partial.
    */
   incompleteText?: true
   text: string

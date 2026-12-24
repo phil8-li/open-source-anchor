@@ -10,13 +10,18 @@ const SAVE = 10
 const RESTORE = 11
 const BEGIN_FORM = 74
 const END_FORM = 75
+// PDF.js paints annotations (filled form fields, notes, stamps) after the page, but leaves their text out of the page text.
+const BEGIN_ANNOTATION = 80
+const END_ANNOTATION = 81
 
-/** PDF.js resolves a font it could not load to an error string. The string is only tested, never kept or forwarded. */
-function failedFont(page, id) {
-  try {
-    return page.commonObjs.has(id) && typeof page.commonObjs.get(id) === 'string'
-  } catch { return false }
-}
+/**
+ * PDF.js resolves a font it could not load to an error string. The string is only tested, never kept or forwarded.
+ * A font that PDF.js has not registered yet is still being installed for drawing, so it did load.
+ */
+const failedFont = ({commonObjs}, id) => commonObjs.has(id) && typeof commonObjs.get(id) === 'string'
+
+/** A glyph that is not known to be white space. Numbers between glyphs are TJ spacing. */
+const visible = glyph => typeof glyph === 'object' && !/^\s+$/.test(glyph.unicode)
 
 /** The font an operator selects, or undefined when it selects none. */
 function selectedFont(fn, args) {
@@ -27,7 +32,8 @@ function selectedFont(fn, args) {
 /**
  * Read one page's operator list.
  * runs: one entry per text operator that paints something, or null when the operators are not simple enough to measure.
- * lostText: text was shown in a font PDF.js could not load. PDF.js drops those characters without an error.
+ * lostText: the page shows text that PDF.js left out of the page text without an error: text in a font it could not load, or
+ * text in an annotation. Also true when the page has an operator list that cannot be read, because then nothing was checked.
  */
 export async function readOperators(page) {
   let runs = []
@@ -35,10 +41,12 @@ export async function readOperators(page) {
   let saved = [] // the q/Q stack of the page, or of the form that is running
   const callers = [] // [brokenFont, saved] of what called each running form
   let anyBrokenFont = false
+  let inAnnotation = false
   let lostText = false
   try {
-    if (typeof page.getOperatorList !== 'function') return {runs: null, lostText}
+    if ((page.getOperatorList ?? null) === null) return {runs: null, lostText} // a host's own page object without this evidence
     const {fnArray, argsArray} = await page.getOperatorList()
+    if (!Array.isArray(fnArray) || !Array.isArray(argsArray) || fnArray.length !== argsArray.length) return {runs: null, lostText: true}
     for (let i = 0; i < fnArray.length; i++) {
       if (fnArray[i] === SAVE) saved.push(brokenFont)
       if (fnArray[i] === RESTORE) brokenFont = saved.pop() ?? brokenFont // PDF.js ignores a restore without a save
@@ -47,6 +55,8 @@ export async function readOperators(page) {
         saved = []
       }
       if (fnArray[i] === END_FORM && callers.length) [brokenFont, saved] = callers.pop()
+      if (fnArray[i] === BEGIN_ANNOTATION) inAnnotation = true
+      if (fnArray[i] === END_ANNOTATION) inAnnotation = false
       const font = selectedFont(fnArray[i], argsArray[i])
       if (font !== undefined) {
         brokenFont = failedFont(page, font)
@@ -55,11 +65,12 @@ export async function readOperators(page) {
       if (SPACING.includes(fnArray[i])) runs = null
       if (fnArray[i] !== SHOW_TEXT) continue
       const glyphs = argsArray[i][0]
-      lostText ||= brokenFont
+      if (!Array.isArray(glyphs)) return {runs: null, lostText: true}
+      lostText ||= brokenFont || (inAnnotation && glyphs.some(visible))
       // A string in a font that failed to load has no glyphs, and so has an empty string (numbers are TJ spacing).
-      if (Array.isArray(glyphs) && !glyphs.some(g => typeof g === 'object')) continue
+      if (!glyphs.some(g => typeof g === 'object')) continue
       if (!runs) continue
-      if (!Array.isArray(glyphs) || !glyphs.every(g => typeof g?.unicode === 'string' && Array.from(g.unicode).length === 1)) {
+      if (!glyphs.every(g => typeof g?.unicode === 'string' && Array.from(g.unicode).length === 1)) {
         runs = null
         continue
       }
@@ -71,7 +82,7 @@ export async function readOperators(page) {
     // PDF.js does not end a form that it gave up on, such as one that calls itself. Which font was current is then unknown.
     if (callers.length) lostText ||= anyBrokenFont
     return {runs, lostText}
-  } catch { return {runs: null, lostText} } // an unavailable optional metric is not a text extraction failure
+  } catch { return {runs: null, lostText: true} } // the text that was read stays usable, but nothing proves it is all of it
 }
 
 /**

@@ -123,6 +123,14 @@ test('an extraction that is edited in place after a check is read again, page by
   for (let i = 0; i < 4; i++) assert.equal(status(), i % 2 ? 'reopenReview' : 'valid')
 })
 
+test('a host may add its own keys to a page, whatever their names', async () => {
+  const {applyOcrResults} = await import('../ocr.js')
+  const named = JSON.parse(JSON.stringify(scan))
+  for (const page of named.pages) Object.assign(page, {owner: 'records office', digest: 1, length: 2})
+  assert.equal(pdf.revalidatePdfConfirmation(local, named, id).status, 'valid')
+  assert.equal(applyOcrResults(named, [{page: 2, text: 'read', confidence: 1, spans: [], ambiguities: []}]).pages[1].text, 'read')
+})
+
 /** Two inputs that only one rule stops: a list with two real matches, and a page over the character limit. */
 const refusals = async () => ({
   twice: await textMap('Synthetic Synthetic'),

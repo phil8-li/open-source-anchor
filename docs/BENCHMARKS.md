@@ -66,6 +66,23 @@ The large Chinese values are the full stop and comma, which fill one corner of a
 on the machine: the Chinese one here was a macOS system font. Right-to-left text, ligatures and OCR boxes were not
 measured against ink. `test/layout.test.js` repeats a small version of this check in Node.js with a 0.3 pt limit.
 
+## Check many decisions
+
+One document of 200 pages, 40 confirmed quotations, the extraction and the decisions read back from JSON. All 40 decisions are
+checked with `revalidatePdfConfirmation` against the same extraction object, 15 rounds. macOS arm64, Node 24.22.3, 2026-12-24.
+Other work ran on the machine (load 43 to 156), so the smallest value is the most useful one.
+
+| Text | 0.4.0, 40 checks: min / median ms | 0.5.0, 40 checks: min / median ms | 0.5.0, one check: median ms |
+| --- | ---: | ---: | ---: |
+| 1,500 characters per page | 56 / 100 to 350 | 8 / 10 to 14 | 0.2 |
+| 3,000 characters per page | 83 / 123 to 499 | 8 / 10 to 34 | 0.2 |
+| 6,000 characters per page | 151 / 277 to 1,084 | 10 / 14 to 17 | 0.25 |
+| 3,000 characters per page, all from OCR | 112 / 157 to 663 | 18 / 25 to 75 | 0.45 |
+
+0.4.0 made the digest of every character again for each decision. 0.5.0 remembers the digest per page object together with the
+text it came from, and uses it only while the page still has exactly that text. An extraction that is parsed again for every
+decision has new page objects, so each check costs as much as before (1.4 to 5 ms), and more with OCR (6 instead of 3 ms).
+
 ## Other baselines
 
 `node --expose-gc scripts/bench.mjs`, median of seven warm runs except five for PDF decoding:

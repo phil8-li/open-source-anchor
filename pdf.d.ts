@@ -159,7 +159,12 @@ export type PdfCoverage = {
   readonly coverage: 'partial' | 'complete'
   readonly missingPages: readonly number[]
   readonly uncertainPages: readonly number[]
+  /**
+   * True when every page was read and the text holds the quote as one exact character sequence. A copy that breaks to a new
+   * line, or differs in any character, is another sequence and is not counted. Neither is text inside a picture.
+   */
   readonly uniquenessProven: boolean
+  /** True when the text that was read holds the exact quote more than once. */
   readonly multipleMatches: boolean
 }
 export type PdfCandidate = Readonly<RelocationCandidate & PdfCoverage & {quote: string; candidateId: string}>

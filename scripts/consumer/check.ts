@@ -91,6 +91,20 @@ function reviewPdf(extraction: PdfExtraction): void {
 }
 void reviewPdf
 
+import type {PdfAnchor, PdfRelocateOptions, PdfReview, ReopenReview} from 'open-source-anchor/pdf'
+function decideAgain(extraction: PdfExtraction, saved: PdfAnchor, options: PdfRelocateOptions): void {
+  const identity = {scope: 'demo', id: 'report', version: '1'}
+  const listed: PdfReview = relocatePdf(saved, extraction, identity, {includeSameRevision: true, maxCandidates: 50})
+  const first: PdfReview = relocatePdf(ref, extraction, identity, {includeSameRevision: true})
+  const either: PdfReview | ReopenReview = relocatePdf(saved, extraction, identity, options)
+  // @ts-expect-error without the option a saved decision can be told to reopen
+  const plain: PdfReview = relocatePdf(saved, extraction, identity)
+  // @ts-expect-error the core lists nothing inside one revision
+  relocate(ref, doc, {includeSameRevision: true})
+  void [listed, first, either, plain]
+}
+void decideAgain
+
 import {anchorSpan, resolveSpan} from 'open-source-anchor'
 import {fromRangeSelector, toRangeSelector} from 'open-source-anchor/w3c'
 import {DecisionLog} from 'open-source-anchor/pdf'

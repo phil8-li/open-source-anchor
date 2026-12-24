@@ -93,7 +93,9 @@ if (pdfjs) {
   run('npm', ['install', '--no-audit', '--no-fund', '--no-save', '--ignore-scripts', pdfjs])
   const withPdf = run(process.execPath, ['node_modules/open-source-anchor/example.mjs'])
   if (!withPdf.includes('SA-06 rotate 270') || !withPdf.includes('"needsExtraction"')) throw new Error('the PDF example did not run')
-  console.log('ok packed example with pdfjs-dist (4 rotations and an OCR-only page)')
+  if (!withPdf.includes('SA-16 confirmed in its own version 1 partial valid') || !withPdf.includes('SA-16 after page 2 was read reopenReview true ambiguous'))
+    throw new Error('the example did not confirm a passage in its own version')
+  console.log('ok packed example with pdfjs-dist (4 rotations, an OCR-only page, and a decision inside one version)')
   console.log(`ok reference integration with pdfjs-dist: ${reviewSmoke()}`)
   if (tsc) {
     copyFileSync(join(here, 'consumer/pdfjs-check.ts'), join(dir, 'pdfjs-check.ts'))

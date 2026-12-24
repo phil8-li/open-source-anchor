@@ -25,7 +25,8 @@ const {anchor: moved} = confirmRelocation(ref, v2, review.candidates[1])
 console.log('SA-07 confirmed', JSON.stringify(moved), resolve(moved, v2).status)
 
 // SA-06: optional PDF.js adapter. Runs when pdfjs-dist is installed; otherwise reports that it is missing.
-const {extractPdfBytes, highlight, pdfSource, resolvePdf, relocatePdf, confirmPdfRelocation} = await import('./pdf.js')
+const {extractPdfBytes, highlight, pdfSource, resolvePdf, relocatePdf, confirmPdfRelocation, revalidatePdfConfirmation} = await import('./pdf.js')
+const {applyOcrResults} = await import('./ocr.js')
 const {twoPagePdf} = await import('./fixtures/synthetic-pdf.js')
 try {
   const identity = rotation => ({scope: 'demo', id: 'field-report', version: `rot-${rotation}`})
@@ -46,6 +47,22 @@ try {
   // Only a UI selection handler should call this; do not auto-pick the first result.
   const onHumanChoice = choice => confirmPdfRelocation(firstPage, scanned, identity('scan'), choice, {humanSelected: true})
   void onHumanChoice
+
+  // SA-16: a person selects a passage in version 1 and confirms it there. Later page 2 is read and holds a copy.
+  const v1 = {scope: 'demo', id: 'field-report', version: '1'}
+  const here = {includeSameRevision: true}
+  const selected = anchor(pdfSource(scanned, v1), {page: 1, start: 0, end: 22})
+  const same = (a, b) => ['page', 'start', 'end'].every(key => a[key] === b[key])
+  // The selection was the person's choice. The other candidates, if any, are copies to show next to it.
+  const chosen = relocatePdf(selected, scanned, v1, here).candidates.find(c => same(c, c.from))
+  const stored = JSON.stringify(confirmPdfRelocation(selected, scanned, v1, chosen, {humanSelected: true}))
+  const decision = JSON.parse(stored)
+  console.log('SA-16 confirmed in its own version', decision.anchor.version, decision.coverage, revalidatePdfConfirmation(decision, scanned, v1).status)
+  const read = applyOcrResults(scanned, [{page: 2, text: 'Copy: Synthetic field report', confidence: 1, ambiguities: [], spans: []}])
+  const check = revalidatePdfConfirmation(decision, read, v1)
+  const again = relocatePdf(decision.anchor, read, v1, here)
+  console.log('SA-16 after page 2 was read', check.status, check.reasons.includes('duplicateQuoteRevealed'), again.status,
+    JSON.stringify(again.candidates.map(({page, start, end}) => ({page, start, end}))))
 } catch (error) {
   if (error.message !== 'pdfjs-dist is not installed') throw error
   console.log('SA-06 skipped: pdfjs-dist is not installed (optional peer dependency)')

@@ -13,7 +13,7 @@ npm pack --dry-run
 npm pack
 work=$(mktemp -d)
 npm install --prefix "$work/tools" typescript@5.8.3
-node scripts/consumer-check.mjs open-source-anchor-0.4.0.tgz "$work/app" \
+node scripts/consumer-check.mjs open-source-anchor-0.5.0.tgz "$work/app" \
   --tsc "$work/tools/node_modules/.bin/tsc" --pdfjs pdfjs-dist@6.5.438 --react
 ```
 
@@ -42,12 +42,12 @@ reload, two tabs at once, a review deleted elsewhere, a change elsewhere during 
 2.0 to 2.2 A and AA, and best practice) and 320 CSS pixels. `overlay-error.mjs` measures [highlights against painted
 ink](BENCHMARKS.md#highlight-and-painted-ink).
 
-Result on 2026-12-23, macOS arm64:
+Result for 0.5.0 on 2026-12-24, macOS arm64:
 
 | Browser | Result |
 | --- | --- |
-| Chromium 138.0.7204.15 | 18 of 18 checks, 26 states without an axe violation |
-| WebKit 18.5 (Playwright) | 18 of 18 checks, 26 states without an axe violation |
+| Chromium 138.0.7204.15 | 20 of 20 checks, 29 states without an axe violation |
+| WebKit 18.5 (Playwright) | 20 of 20 checks, 29 states without an axe violation |
 | Firefox 139 (Playwright) | **Not tested on macOS.** It does not start on this machine (macOS 27.2.1). See Linux below. |
 | Native Safari | **Not tested.** Playwright WebKit is not Safari. |
 | Screen readers and other assistive technology | **Not tested.** |
@@ -55,7 +55,7 @@ Result on 2026-12-23, macOS arm64:
 Playwright's WebKit reaches buttons with Option+Tab on macOS, and the script does the same.
 
 [`browsers.yml`](https://github.com/phil8-li/open-source-anchor/blob/main/.github/workflows/browsers.yml) runs both scripts for each pull request, apart from the test matrix.
-Result on 2026-12-23, GitHub Actions, ubuntu-24.04, run 51370032743:
+It has not run for 0.5.0. Result for 0.4.0 on 2026-12-23, GitHub Actions, ubuntu-24.04, run 51370032743:
 
 | Browser | Result |
 | --- | --- |
@@ -65,7 +65,7 @@ Result on 2026-12-23, GitHub Actions, ubuntu-24.04, run 51370032743:
 
 ## Regression history
 
-The 0.3.0 suite has 88 tests; 0.4.0 has 121. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+The 0.3.0 suite has 88 tests, 0.4.0 has 121 and 0.5.0 has 142. For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 
@@ -85,6 +85,16 @@ and nested forms and compares the report with what PDF.js reads when it has the 
 related cases turned up: a form that calls itself, which PDF.js never ends, and text after a form that PDF.js refuses to
 draw. Every new test failed before its fix.
 
+For 0.5.0, two independent reviews of 0.4.0 found text in form fields and notes counted as read, a check that passed when it could not
+run, OCR evidence that was not validated, and a stored review that the reference host could no longer read. The new tests for
+these and for SA-16 failed before the fix. Three safeguards that were correct but untested have a test now: a candidate moved
+to another real match, a page over the character limit, and one line that does not match its operator. 22 single-line mutations
+of the safeguards touched in 0.5.0 are caught by the suite. 36,115 calls on 3,000 seeded inputs gave the same
+bytes or the same error in 0.4.0 and 0.5.0 when no new option was used. `test/stored-0.3.0.json` and `test/stored-0.4.0.json`
+were written by those releases. Do not make them again with newer code.
+
+One old assertion changed, in `scripts/review-check.mjs`: see [migration](MIGRATION.md#from-040-to-050).
+
 ## Playground by hand
 
 1. Run `npm run demo`; open the printed address, then repeat with `?svg`. Test keyboard traversal and resize.
@@ -93,3 +103,4 @@ draw. Every new test failed before its fix.
 4. Compare and reject, reopen, then explicitly select page 2. The other occurrence must remain visible.
 5. Try the second quotation for a unique match and the third for an empty state. Reset during loading.
 6. Open `/demo/review/`, open the same file in two tabs, and decide in both.
+7. Open “A filled form field”. The amount is on the page twice, one match is listed, and it is not called the only one.

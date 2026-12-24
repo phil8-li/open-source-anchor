@@ -1,6 +1,6 @@
 # Contributor contract
 
-Read docs/HANDOFF.md, docs/REQUIREMENTS.md and docs/ARCHITECTURE.md first. Inspect git status, index.js, index.d.ts and index.test.js. Reproduce the example before changing a public interface. SA-01..14 on `main` are the compatibility baseline. SA-15 is the reference integration in `demo/review/`; keep it on the public entry points. Consult docs/ROADMAP.md before choosing the next ticket.
+Read docs/HANDOFF.md, docs/REQUIREMENTS.md and docs/ARCHITECTURE.md first. Inspect git status, index.js, index.d.ts and index.test.js. Reproduce the example before changing a public interface. SA-01..14 on `main` are the compatibility baseline. SA-15 is the reference integration in `demo/review/`; keep it on the public entry points. SA-16 is review inside one revision; the core must keep refusing it. Consult docs/ROADMAP.md before choosing the next ticket.
 
 Work from this repository alone. Use only synthetic, redistributable inputs. Never require sibling source, private credentials, external services or production logs. No automatic publishing, user permissions, data collection, analytics or model calls. Keep runtime dependencies optional unless an explicit design review documents the tradeoff.
 

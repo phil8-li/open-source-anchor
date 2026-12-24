@@ -321,7 +321,8 @@ test('SA-15: when the check for lost text cannot run, the page is not counted as
   const read = async more => (await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100], commonObjs: registry,
     getTextContent: async () => ({items: [{str: 'ok', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 10]}]}), ...more})}))
   const complete = {none: {}, 'a readable list': {getOperatorList: list([37, 44], [['f', 10], [glyphs]])},
-    'no text operator': {getOperatorList: list([], [])}}
+    'no text operator': {getOperatorList: list([], [])},
+    'text after an annotation has ended': {getOperatorList: list([80, 81, 37, 44], [['id'], [], ['f', 10], [glyphs]])}}
   for (const [name, more] of Object.entries(complete)) assert.equal((await read(more)).pages[0].incompleteText, undefined, name)
   const failing = {
     rejected: {getOperatorList: async () => { throw Error('renderer message that must stay private') }},

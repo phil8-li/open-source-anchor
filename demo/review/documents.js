@@ -3,6 +3,7 @@ import {anchor} from 'open-source-anchor'
 import {cjkFont} from '../../fixtures/cjk-font.js'
 import {encryptedPdf} from '../../fixtures/encrypted-pdf.js'
 import {layoutPdf} from '../../fixtures/layout-pdf.js'
+import {syntheticPdf} from '../../fixtures/synthetic-pdf.js'
 
 const WIDTH = 420, HEIGHT = 300
 const line = (y, size, text, font = 'embedded') => ({x: 36, y, size, text, font})
@@ -39,6 +40,10 @@ export const files = [
     line(230, 18, '样本稳定', 'chinese'), line(190, 14, 'The sample stayed stable.', 'latin')]}]),
   file('incomplete', 'A Chinese font that cannot be read', 'incomplete-note', '样本稳定', () => [{runs: [
     line(230, 18, '样本稳定'), line(170, 18, '样本稳定', 'chinese')]}]),
+  {id: 'field', label: 'A filled form field', quote: 'Total due: 1,240.00', document: {scope: 'example', id: 'order-form', version: 'r2'},
+    bytes: () => syntheticPdf({mediaBox: [0, 0, WIDTH, HEIGHT], pages: [{
+      lines: [{x: 36, y: 256, size: 20, text: 'Order form'}, {x: 36, y: 210, size: 14, text: 'Total due: 1,240.00'}, {x: 36, y: 150, size: 11, text: 'Copied by the customer:'}],
+      annotations: [{subtype: 'Widget', box: [36, 110, 236, 138], size: 14, text: 'Total due: 1,240.00'}]}]})},
   {id: 'encrypted', label: 'Password-protected file', quote: 'The tide gauge read 2.4 m.', bytes: encryptedPdf,
     document: {scope: 'example', id: 'harbor-survey', version: 'r2'}},
   {id: 'unsupported', label: 'Unsupported encryption', quote, bytes: () => withUnknownEncryption(layoutPdf({pages: [{runs: [line(200, 12, 'a', 'latin')]}]})),

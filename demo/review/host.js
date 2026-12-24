@@ -77,11 +77,25 @@ const newReviewId = () => crypto.getRandomValues(new Uint32Array(4)).join('-') /
 const append = (record, entry) => ({...record, revision: record.revision + 1,
   history: [...record.history, {sequence: record.history.length + 1, ...entry}]})
 
-/** Same text, but page geometry is not part of the fingerprint: take it from the file and keep the saved OCR text. */
+/** A plain copy as JSON keeps it, so what is checked is exactly what is stored. */
+const asStored = value => JSON.parse(JSON.stringify(value))
+/** The same quotation, whatever the order of the keys. A saved decision about it carries more keys; they do not matter here. */
+const ANCHOR = ['scope', 'id', 'version', 'page', 'start', 'end', 'quote']
+const pick = (value, keys) => Object.fromEntries(keys.map(key => [key, value[key]]))
+const sameQuotation = (a, b) => ANCHOR.every(key => a[key] === b[key])
+/** JSON with sorted keys: a store may return an object's keys in another order. */
+const canonical = value => JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
+  ? pick(item, Object.keys(item).sort()) : item)
+
+/**
+ * Same text, but page geometry is not part of the fingerprint: take it from the file and keep the saved OCR text. A page that
+ * failed before its geometry was read has none to give.
+ */
 const keepOcr = (stored, opened) => ({...opened, extractionId: stored.extractionId, needsExtraction: stored.needsExtraction,
   pages: opened.pages.map((page, i) => {
     const old = stored.pages[i]
-    return old.ocr ? {...old, label: page.label, rotation: page.rotation, view: page.view, userUnit: page.userUnit, size: page.size} : page
+    if (!old.ocr) return page
+    return page.view ? {...old, ...pick(page, ['label', 'rotation', 'view', 'userUnit', 'size'])} : old
   })})
 
 /** Why a rejection made on `before` says nothing about `after`. Empty when the version and the text are the same. */
@@ -144,19 +158,26 @@ export function createReview(storage, key) {
   return {
     /** Start or resume. Reopening the same bytes keeps saved OCR; other text or another version replaces it. */
     async open(input) {
-      const {document, reference, extraction} = input ?? {}
-      try { relocatePdf(reference, extraction, document) } catch { return recovery('invalidInput', 'chooseAnotherFile') }
-      // A quotation from this same version is checked with verifyPdfAnchor or resolvePdf; there is nothing to relocate.
+      let document, reference, extraction
+      try {
+        const saved = 'decisionId' in input.reference || 'coverage' in input.reference // a decision has its own fields, which the library checks
+        ;({document, reference, extraction} = asStored({...input, reference: saved ? input.reference : pick(input.reference, ANCHOR)}))
+        relocatePdf(reference, extraction, document)
+      } catch { return recovery('invalidInput', 'chooseAnotherFile') }
+      // This record follows a quotation into other versions. Opening the version it came from would replace the newer document
+      // and end its decision. To confirm inside one version, use relocatePdf with includeSameRevision: docs/INTEGRATION.md.
       if (reference.version === document.version) return recovery('sameVersion', 'chooseAnotherFile')
+      // The library never confirms a file that was read only up to a limit, so there would be nothing to decide.
+      if (extraction.truncated || extraction.pages.some(page => page.reason === 'limit')) return recovery('limitReached', 'chooseAnotherFile')
       return change(record => {
         if (!record) {
           return saved({format: FORMAT, reviewId: newReviewId(), revision: 1, document, reference, openedExtractionId: extraction.extractionId, extraction, history: []})
         }
         if (record.document.scope !== document.scope || record.document.id !== document.id ||
-          JSON.stringify(record.reference) !== JSON.stringify(reference)) return recovery('wrongReview', 'chooseAnotherFile')
+          !sameQuotation(record.reference, reference)) return recovery('wrongReview', 'chooseAnotherFile')
         if (record.document.version === document.version && record.openedExtractionId === extraction.extractionId) {
           const current = keepOcr(record.extraction, extraction)
-          return JSON.stringify(current) === JSON.stringify(record.extraction) ? {status: 'unchanged', record}
+          return canonical(current) === canonical(record.extraction) ? {status: 'unchanged', record}
             : saved(withExtraction(record, {extraction: current}))
         }
         return saved(withExtraction(record, {document, extraction, openedExtractionId: extraction.extractionId}))
@@ -219,12 +240,14 @@ export function describeReview(record) {
     missingPages: review.missingPages, uncertainPages: review.uncertainPages, incompletePages,
     uniquenessProven: review.uniquenessProven, multipleMatches: review.multipleMatches}
 
+  // A page without a box could not be opened at all, so no text can be added to it.
+  const readable = [...review.missingPages.filter(page => extraction.pages[page - 1].view), ...review.uncertainPages]
   const undecided = occurrence.status === 'needsChoice' || occurrence.status === 'reopened'
   let nextAction = {kind: 'none'}
   if (undecided && candidates.length) nextAction = {kind: 'chooseMatch'}
-  else if (occurrence.status !== 'rejected' && unread.length) nextAction = {kind: 'readPage', page: unread[0]}
+  else if (occurrence.status !== 'rejected' && readable.length) nextAction = {kind: 'readPage', page: readable[0]}
   else if (occurrence.status === 'rejected') nextAction = {kind: 'reopen'}
-  else if (occurrence.status !== 'confirmed') nextAction = {kind: 'chooseAnotherFile'}
+  else if (occurrence.status !== 'confirmed' || unread.length) nextAction = {kind: 'chooseAnotherFile'}
   return {reviewId: record.reviewId, revision: record.revision, occurrence, document: whole, candidates, moreCandidates: Boolean(review.truncated), nextAction,
     coveragePolicyMet: occurrence.status === 'confirmed' && review.coverage === 'complete'}
 }

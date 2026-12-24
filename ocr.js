@@ -1,9 +1,8 @@
 // Local adapter only: the host supplies recognition, not a URL or an automatically corrected transcript.
-import {codePointLength, fail, isText, keysWithin, ownFields} from './internal/text.js'
+import {codePointLength, fail, isScore, isText, keysWithin, ownFields} from './internal/text.js'
 import {fingerprint, seal} from './internal/coverage.js'
 import {pdfSource} from './pdf.js'
 
-const validScore = n => Number.isFinite(n) && n >= 0 && n <= 1
 const reject = () => fail('invalid OCR result')
 const PAGE_KEYS = new Set(['page', 'text', 'confidence', 'ambiguities', 'spans'])
 const SPAN_KEYS = new Set(['start', 'end', 'confidence', 'quad', 'dir'])
@@ -12,7 +11,7 @@ function transcribe(map, input, seen) {
   const result = ownFields(input)
   if (!result || !keysWithin(result, PAGE_KEYS)) reject()
   const {page, text, confidence, ambiguities, spans} = result
-  if (!Number.isSafeInteger(page) || seen.has(page) || !isText(text) || !validScore(confidence) ||
+  if (!Number.isSafeInteger(page) || seen.has(page) || !isText(text) || !isScore(confidence) ||
     !Array.isArray(ambiguities) || !Array.isArray(spans)) reject()
   seen.add(page)
   const previous = map.pages[page - 1]
@@ -27,7 +26,7 @@ function transcribe(map, input, seen) {
     if (!span || !keysWithin(span, SPAN_KEYS)) reject()
     const {start, end, confidence, dir = 'ltr', quad} = span
     if (![start, end].every(Number.isSafeInteger) || start < last || end <= start || end > length ||
-      !validScore(confidence) || !['ltr', 'rtl', 'ttb'].includes(dir)) reject()
+      !isScore(confidence) || !['ltr', 'rtl', 'ttb'].includes(dir)) reject()
     last = end
     if (quad !== undefined) {
       if (!Array.isArray(quad) || quad.length !== 8 || !quad.every(n => Number.isFinite(n) && Math.abs(n) <= 3.403e38)) reject()

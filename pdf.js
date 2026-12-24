@@ -11,8 +11,8 @@ import {confirmRelocation, relocate, resolve} from './index.js'
 import {candidateId, decisionId, fingerprint, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isWellFormedString, keysWithin, ownFields,
-  readAnchor, readOptions, readSource,
+  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
+  ownFields, readAnchor, readOptions, readSource,
 } from './internal/text.js'
 
 const LIMITS = Object.freeze({glyphMetrics: v => typeof v === 'boolean', maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
@@ -240,6 +240,23 @@ export async function extractPdf(pdfDocument, options) {
   return {...extraction, extractionId: fingerprint(extraction)}
 }
 
+/** Snapshot of the OCR evidence of one page, under the rules applyOcrResults() has for new evidence. */
+function readOcr(ocr, text) {
+  const {text: read, confidence, ambiguities, spans} = isRecord(ocr) ? ocr : {}
+  if (read !== text || !isScore(confidence) || !Array.isArray(ambiguities) || !Array.isArray(spans)) fail('invalid extraction')
+  const flags = Array.from(ambiguities)
+  if (!flags.every(isText)) fail('invalid extraction')
+  const length = spans.length ? codePointLength(text) : 0
+  let previous = 0
+  return {confidence, ambiguities: flags, spans: Array.from(spans, item => {
+    const {start, end, confidence: score} = isRecord(item) ? item : {}
+    if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length || !isScore(score))
+      fail('invalid extraction')
+    previous = end
+    return {start, end, confidence: score}
+  })}
+}
+
 /**
  * Validate an extraction and return a snapshot of its page-level fields, each read once. Spans stay unread here: only
  * highlight() needs them, for one page. Throws 'invalid extraction'.
@@ -261,12 +278,8 @@ function readExtraction(extraction) {
         : REASONS.includes(reason) && text === '' && spans.length === 0)
     if (!ok || (incompleteText !== undefined && (incompleteText !== true || status !== 'extracted' || rawOcr !== undefined)))
       fail('invalid extraction')
-    let ocr = null
-    if (rawOcr !== undefined) {
-      try { ocr = structuredClone(rawOcr) } catch { fail('invalid extraction') }
-      if (status !== 'extracted' || ocr?.text !== text || !Array.isArray(ocr.ambiguities) || !Array.isArray(ocr.spans))
-        fail('invalid extraction')
-    }
+    if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
+    const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text)
     return {page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
   })
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
@@ -382,7 +395,7 @@ function reviewInput(extraction, identity) {
 
 /** A page whose text was read but cannot support a claim about the whole page. */
 function uncertain({ocr, incompleteText}) {
-  return incompleteText || ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span?.confidence !== 1))
+  return incompleteText || ocr && (ocr.confidence !== 1 || ocr.ambiguities.length || ocr.spans.some(span => span.confidence !== 1))
 }
 
 function coverage(input, multipleMatches, found = true) {

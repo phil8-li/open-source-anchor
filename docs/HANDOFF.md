@@ -26,6 +26,8 @@ Playwright only: Chromium 138 and WebKit 18.5 on macOS and Linux, Firefox 139 on
 
 `internal/glyphs.js` must follow the font as PDF.js does: every form XObject has its own `q`/`Q` stack. Do not merge the stacks again.
 It must fail closed: if the operators cannot be read, the page is uncertain. Do not return “nothing lost” from its `catch`.
+`internal/annotations.js` finds annotation text that PDF.js does not draw, and must fail closed too. Both checks are needed: an
+appearance can show text that the entries do not have, and the other way round.
 `relocation.js` exports two functions for `pdf.js` that `index.js` must not export, because the core refuses one revision.
 
 Known limits, not fixed: a copy that breaks to a new line is not counted; text in form fields and notes is reported as not read,

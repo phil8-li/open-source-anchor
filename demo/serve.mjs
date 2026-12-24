@@ -11,7 +11,7 @@ const files = [
   'index.js', 'pdf.js', 'viewer.js', 'ocr.js', 'relocation.js', 'fixtures/synthetic-pdf.js',
   'demo/review/index.html', 'demo/review/app.js', 'demo/review/host.js', 'demo/review/storage.js', 'demo/review/documents.js',
   'demo/review/review.css', 'fixtures/layout-pdf.js', 'fixtures/cjk-font.js', 'fixtures/encrypted-pdf.js', 'fixtures/OFL.txt',
-  'internal/coverage.js', 'internal/text.js', 'internal/glyphs.js', 'internal/span.js',
+  'internal/coverage.js', 'internal/text.js', 'internal/glyphs.js', 'internal/annotations.js', 'internal/span.js',
 ]
 const paths = new Map(files.map(file => [`/${file}`, new URL(`../${file}`, import.meta.url)]))
 for (const path of ['/', '/demo', '/demo/']) paths.set(path, paths.get('/demo/index.html'))

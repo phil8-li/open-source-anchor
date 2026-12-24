@@ -87,7 +87,8 @@ No invented version label.
 | Doubtful OCR | Such a place can be chosen. The result says `partial`. | `test/same-revision.test.js` |
 | Old calls | Without the option every result is the same. The core lists nothing inside one revision. | same, `test/relocation.test.js` |
 | Stored decisions | Decisions stored by 0.3.0 and 0.4.0 are valid in any key order, after a new extraction, and when only the geometry changed. | `test/same-revision.test.js` with two stored files |
-| Text in annotations, failed operator list | The page is uncertain. Nothing on it is called unique or missing. | `test/layout.test.js` |
+| Text in annotations, drawn or only held in the file; failed operator list or annotations | The page is uncertain. Nothing on it is called unique or missing. | `test/layout.test.js` |
+| Highlights on a page with annotations | As exact as without them. | same |
 | Malformed OCR evidence | `invalid extraction`, never another error. | `test/ocr.test.js` |
 
 ## Ambiguous cases written before coding
@@ -107,14 +108,16 @@ No invented version label.
 | SA-15 | A page has readable text and also text in a font PDF.js could not load. | The page stays `extracted` so the readable text can be cited, and it is uncertain so nothing is called unique. A gap would hide readable text; `complete` would be false. |
 | SA-16 | The label of a version was reused for other text, and the quotation is now at another place. | With the option it is a `candidate` at the new place. Without it, `conflict` as before. |
 | SA-16 | A saved decision that no longer holds is passed with the option. | A review with candidates, not `reopenReview`. The reasons come from `revalidatePdfConfirmation`. |
-| SA-15 | A form field shows only white space. | The page stays complete. A check mark counts as text: it is visible, and the page text does not have it. |
+| SA-15 | A form field shows only white space. | The page stays complete. A check mark counts as text, also when it is drawn with lines: it is visible, and the page text does not have it. |
+| SA-15 | A link has a description for assistive technology that repeats the quotation. | The page stays complete. PDF/UA asks for such a description on every link, and no reader paints it. |
+| SA-15 | A note is hidden, or not for the screen. | The page stays complete, as when PDF.js draws the page. |
 | SA-15 | The file was only rotated and the label did not change. | The decision stays valid because the text is the same. The stored geometry is replaced. |
 | SA-15 | Two tabs confirm the same candidate at the same moment. | One is saved. The other is still a conflict: that person did not see the saved state. |
 | SA-15 | A person rejected every match while page 2 was unread, and OCR then reads page 2. | The rejection is invalidated. Nobody has judged the text of page 2. |
 
 ## Requirement-to-test matrix
 
-`npm test` runs 143 tests in 13 files. All pass on Node.js 22.12.0, 22.23.5 and 24.22.3 (macOS arm64). For 0.3.0, CI passed on
+`npm test` runs 150 tests in 13 files. All pass on Node.js 22.12.0, 22.23.5 and 24.22.3 (macOS arm64). For 0.3.0, CI passed on
 ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same steps for 0.5.0 and runs when the branch is pushed.
 
 | ID | Status | Tests (file: test names) |
@@ -127,13 +130,13 @@ ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same ste
 | SA-06 | Baseline | test/pdf.test.js (20): *ambiguous case written first: an OCR-only page…*, *extraction map: physical pages, labels, code point spans and deterministic output*, *the same occurrence highlights identically at 0, 90, 180 and 270 degrees*, *cropped and offset pages use the CropBox clipped to the MediaBox*, *boxes outside the visible page are reported as hidden, not dropped*, *a new revision with a rotated cover page yields a candidate…*, *page rotation is normalized and limits make truncation explicit*, *caller bytes are copied, never detached or changed*, *malformed PDFs, documents, extractions and ranges are rejected…*, *duck-typed documents: astral text maps to code point offsets…*, *optional dependency: pdfjs-dist is a dev and optional peer dependency only*, *the core, the W3C adapter and the PDF adapter module load and run without pdfjs-dist*, *the real loader returns PDF.js when it is installed*, *inputs stay unchanged across adapter calls*, *property: random ranges, rotations and crops agree with the PDF.js viewport oracle (seeded, 48 cases)*. Review regressions: *a Node.js Buffer (what fs.readFile returns) is copied into a plain Uint8Array*, *synchronous PDF.js errors and cleanup failures never leak PDF.js messages*, *sparse page labels become null, never undefined*, *coordinates past the PDF real-number limit never become Infinity or NaN*; hardening found during the fixes: *PDF.js-shaped data is read once, and a throwing getter becomes an error gap, not a leaked message*. Renderer-free install: `scripts/consumer-check.mjs` (offline install, zero packages besides this one) |
 | SA-07 | Baseline | test/relocation.test.js (14): *ambiguous case written first: two exact copies are listed for review, never chosen*, *a single exact match stays a candidate with deterministic code point offsets*, *surrounding text appears only when requested and stays within maxContextChars code points*, *candidate lists are bounded and truncation is explicit*, *same revision never relocates: verified or conflict, no candidates*, *confirmation is a separate explicit step that re-verifies the exact text*, *a score or a forged verified flag never upgrades a candidate*, *confirmation is rejected after a second revision*, *mismatched coordinates, quote, scope, context or source anchor are rejected without leaking data*, *malformed options and anchors are rejected before any output*, *inputs stay frozen and unchanged; results do not alias them*, *property: relocation agrees with resolve and a brute-force code point oracle (seeded, 300 cases)*. Review regressions: *returned context is all four fields or none*, *inherited fields never pass confirmation, and each field is read once* |
 | SA-08, SA-12 | Pass | test/coverage.test.js (9), test/ocr.test.js: *OCR can reveal a duplicate; invalidations are append-only and do not reactivate prior decisions*, *an OCR confidence change alone invalidates a complete decision even with identical text* |
-| SA-09, SA-13 | Pass | test/glyph.test.js (4), test/layout.test.js: *a vertical run is centered on its origin…*, *every cell of a mixed Chinese and English table…*, *letter spacing and merged runs still decline precision…*, *painted ink of single characters stays inside its highlight…* |
+| SA-09, SA-13 | Pass | test/glyph.test.js (4), test/layout.test.js: *a vertical run is centered on its origin…*, *every cell of a mixed Chinese and English table…*, *letter spacing and merged runs still decline precision…*, *painted ink of single characters stays inside its highlight…*, *what an annotation draws does not change how exact the highlights…* |
 | SA-10 | Pass | test/ocr.test.js (5) |
 | SA-11 | Pass | test/span.test.js (3) |
 | SA-14 | Pass, in a browser | `scripts/review-check.mjs`: *playground*, *playground-svg* |
 | SA-16 | Pass | test/same-revision.test.js (8) |
-| SA-15 | Pass | test/review-host.test.js (27), test/layout.test.js (15). In a browser: `scripts/review-check.mjs`, `scripts/overlay-error.mjs` |
-| Packaging | Pass | test/package.test.js (4): *every export has a JavaScript file and a declaration file, and both are packed*, *the lockfile resolves only from the public npm registry*, *packed sources and docs contain no absolute local paths or file URLs*, *README install command names the current packed version* |
+| SA-15 | Pass | test/review-host.test.js (27), test/layout.test.js (21). In a browser: `scripts/review-check.mjs`, `scripts/overlay-error.mjs` |
+| Packaging | Pass | test/package.test.js (5): *every export has a JavaScript file and a declaration file, and both are packed*, *the lockfile resolves only from the public npm registry*, *packed sources and docs contain no absolute local paths or file URLs*, *README install command names the current packed version*, *the demo server answers for every module that its pages import* |
 
 Independent oracles: SA-01/SA-03 and SA-07 compare against brute-force matching on code point arrays; SA-05 against native UTF-16 string slicing and, for quote-only import with context, a brute-force code point search; SA-06 against PDF.js's own `PageViewport.convertToViewportPoint` and a hand-derived rotation formula.
 

@@ -147,7 +147,7 @@ if (result.status === 'candidate') console.log(highlight(v2, result.candidate).b
 ~~~
 
 A page that shows text which PDF.js leaves out of the page text has `incompleteText: true`: text in a font it could not load, or
-in a form field, a note or a stamp. PDF.js reports no error, so the page counts as uncertain and a match is never called unique. Chinese, Japanese and Korean files often need the PDF.js
+in a form field, a note or a stamp, also when the file holds that text without a picture of it. PDF.js reports no error, so the page counts as uncertain and a match is never called unique. Chinese, Japanese and Korean files often need the PDF.js
 character maps: see [the integration guide](docs/INTEGRATION.md#chinese-japanese-and-korean-fonts).
 
 Pages are physical PDF pages; labels are reported but never used for addressing. Each box has `pdf` (user-space units before `/Rotate`, identical at 0, 90, 180 and 270 degrees) and `normalized` (fractions of the displayed page after the CropBox and `/Rotate`, origin top-left), plus `visibility`. A page without a text layer (a scan) returns `needsExtraction`, never `missing`. `extractPdf(pdfDocument)` accepts an already loaded PDF.js document. PDF.js errors, thrown or rejected, become `invalid PDF`. A page box or text quad past the largest PDF number (3.403e38) becomes an `error` gap or throws `invalid extraction`, so no output number is `Infinity` or `NaN`.

@@ -5,8 +5,10 @@
 - SA-16: `relocatePdf(..., {includeSameRevision: true})` also lists the matches inside the version the quotation came from, and
   `confirmPdfRelocation` accepts them. A passage can be confirmed where it was selected, and again after the reading changed.
 - Fixed: text that a page shows in a form field, a note or a stamp was not reported as missing from the page text, so a match
-  could be called unique, or `missing`, wrongly. Such a page now has `incompleteText: true`.
-- Fixed: if the operator list of a page fails or is malformed, the page is no longer counted as completely read.
+  could be called unique, or `missing`, wrongly. Such a page now has `incompleteText: true`. This includes a field without an
+  appearance, or with an old one, and the comment of a sticky note, a highlight or a stamp, which PDF.js does not draw.
+- Fixed: a form field, a note or a stamp on a page made the highlights on the page text approximate.
+- Fixed: if the operator list or the annotations of a page fail or are malformed, the page is no longer counted as completely read.
 - Fixed: malformed OCR evidence in a stored extraction could throw a `TypeError` or be accepted. It is `invalid extraction` now.
 - Checking many decisions against one extraction reads each page once. See the [measurement](docs/BENCHMARKS.md#check-many-decisions).
 - Reference integration: a review is found again when a store changes the order of keys; what is stored is exactly what was

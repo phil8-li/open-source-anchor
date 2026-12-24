@@ -6,6 +6,7 @@
 //   pdf         PDF user space in unscaled units, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
+import {annotationsShowText} from './internal/annotations.js'
 import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
@@ -204,6 +205,7 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
   }
   if (!text.trim()) return gap(page, label, 'noText', geometry) // scanned or blank: needs OCR, never "missing"
   const {runs, lostText} = await readOperators(pdfPage) // always read: coverage must not depend on a geometry option
+  const incomplete = lostText || await annotationsShowText(pdfPage)
   if (glyphMetrics) {
     const paired = alignRuns(items, runs)
     for (const [i, span] of spans.entries()) {
@@ -211,7 +213,7 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
       if (advances) span.advances = advances
     }
   }
-  return {page, label, ...geometry, status: 'extracted', ...(lostText ? {incompleteText: true} : {}), text, spans}
+  return {page, label, ...geometry, status: 'extracted', ...(incomplete ? {incompleteText: true} : {}), text, spans}
 }
 
 /**

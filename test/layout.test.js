@@ -404,6 +404,7 @@ test('SA-15: a selected check box or radio button counts however its mark is dra
   assert.equal(await read(radio('Other', states)), undefined)
   assert.equal(await read(radio('Off', states)), undefined)
   assert.equal(await read(radio('Yes', '')), true, 'nothing says which button has this value')
+  assert.equal(await read(radio('Off', '')), undefined)
 })
 
 test('SA-15: an annotation that shows a reader no text of its own leaves the page complete', async () => {
@@ -421,6 +422,8 @@ test('SA-15: an annotation that shows a reader no text of its own leaves the pag
     'a note that is not for the screen': [`/Subtype /Text /F 36 /Contents ${written}`],
     'a field that is hidden': [`${field} /FT /Tx /F 2 /V ${written}`],
     'a frame': ['/Subtype /Square', '0 0 200 30 re S'],
+    'a stamp that is a drawing': ['/Subtype /Stamp /Name /Approved', '0 0 200 30 re S'],
+    'a button that is a drawing': [`${field} /FT /Btn /Ff 65536 /A << /S /Named /N /NextPage >>`, '0 0 200 30 re S'],
   }
   for (const [name, note] of Object.entries(cases)) {
     const extraction = await extractPdfBytes(rawPdf(readLine(amount), '', '', [note]))
@@ -478,6 +481,7 @@ test('SA-15: annotations can be nested, and each one has a font state of its own
   const [good, broken, shown, empty] = [[37, ['good', 10]], [37, ['broken', 10]], [44, [glyphs]], [44, [[]]]]
   const body = [good, shown]
   assert.equal(await read([...body, begin, begin, end, good, shown, end]), true, 'text of the outer annotation after the inner one')
+  assert.equal(await read([...body, begin, begin, good, shown, end, end]), true, 'text of the inner annotation')
   assert.equal(await read([begin, begin, end, end, ...body]), undefined)
   assert.equal(await read([end, ...body, begin, end]), undefined, 'an end without a begin')
   // PDF.js starts every annotation with a new state and then goes back to the state of the page.

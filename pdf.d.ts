@@ -39,6 +39,11 @@ export interface PdfPageLike {
    * content is the whole page. If it is present but fails, the page gets `incompleteText`.
    */
   getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
+  /**
+   * Used to find text of form fields, notes and stamps that PDF.js does not draw. Leave it out only when you know that the
+   * page has none. If it is present but fails, the page gets `incompleteText`.
+   */
+  getAnnotations?(params?: {intent?: string}): Promise<readonly unknown[]>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>
 }
 /** The parts of a PDF.js PDFDocumentProxy the adapter reads. A real PDFDocumentProxy fits. */
@@ -66,8 +71,9 @@ export type ExtractedPage = {
   status: 'extracted'
   /**
    * Present only when `text` is not known to be the whole page: it shows text in a font PDF.js could not load (often a
-   * Chinese font that needs `cMapUrl`), it shows text in an annotation (a filled form field, a note, a stamp), or its
-   * operator list could not be read. PDF.js reports none of these. The page is uncertain and coverage is partial.
+   * Chinese font that needs `cMapUrl`), an annotation on it shows text (a filled form field, a note, a stamp; not the
+   * description of a link), or its operator list or annotations could not be read. PDF.js reports none of these. The page is
+   * uncertain and coverage is partial.
    */
   incompleteText?: true
   text: string

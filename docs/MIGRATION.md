@@ -7,9 +7,13 @@ read page, every result is the same as in 0.4.0.
 
 - **Text in form fields, notes and stamps.** A page that shows such text now has `incompleteText: true`. In 0.4.0 it counted as
   completely read, so `uniquenessProven` could be true, or the result `missing`, while the page showed the quotation in a field.
+  Text that the file holds without drawing it counts too: see [which annotations count](INTEGRATION.md#form-fields-notes-and-stamps).
+- **More exact highlights on pages with annotations.** What a field, a note or a stamp draws no longer changes the boxes of the
+  page text. Where 0.4.0 gave `uniform-fallback` for that reason, a box now follows the character widths. Text offsets and
+  extraction IDs do not depend on it. Discard stored rectangles and call `highlight` again.
 - **An operator list that fails.** If `getOperatorList` of a page object exists but fails or gives unusable data, the page has
-  `incompleteText: true`. The same holds for a page object of your own that has an operator list but no `commonObjs`. A page
-  object without `getOperatorList` works as before.
+  `incompleteText: true`. The same holds for `getAnnotations`, and for a page object of your own that has an operator list but no
+  `commonObjs`. A page object without `getOperatorList` and `getAnnotations` works as before.
 - **Saved decisions.** Extraction IDs do not change for other pages. For the pages above the ID changes on a new extraction, and
   `revalidatePdfConfirmation` returns `reopenReview`. That is intended.
 - **Stored extractions are not corrected.** An extraction that 0.4.0 made does not say that field text is missing, and a

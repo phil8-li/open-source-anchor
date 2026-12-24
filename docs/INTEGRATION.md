@@ -138,12 +138,22 @@ not proven. Open the file again with the maps, or replace the page text with `ap
 
 ## Form fields, notes and stamps
 
-PDF.js draws the text of a filled form field, a free text note or a stamp, but does not return it as page text. The adapter
-sees it in the drawing operators and marks the page `incompleteText: true`. A check mark in a form counts too. The quotation
-can then be cited, but it is never called unique or missing. An annotation without text, such as a link or a frame, changes
-nothing. To read such a page completely, give its whole text, with the fields, to `applyOcrResults`.
+PDF.js does not return the text of a filled form field, a note or a stamp as page text. The adapter looks for it in the drawing
+operators and in the entries of the annotations, and marks the page `incompleteText: true`. The quotation can then be cited,
+but it is never called unique or missing. To read such a page completely, give its whole text, with the fields, to `applyOcrResults`.
 
-The same mark is set when PDF.js cannot give the drawing operators, because then nobody checked for lost text.
+| Marks the page | Does not mark it |
+| --- | --- |
+| Any text that an annotation draws, except white space | A frame, a line, a signature field without text |
+| The value of a field, also without an appearance or with an old one, and its default value | An empty field |
+| The chosen entry of a menu, every entry of a list | A menu with nothing chosen |
+| A selected check box or radio button | One that is not selected |
+| The comment of a sticky note, a free text note, a highlight, a stamp or another markup | Its author and date; the description of a link or a field for assistive technology |
+| A stamp or a push button without an appearance: readers write its name or caption, and PDF.js does not give it | Anything hidden, or not for the screen (`Hidden`, `NoView`) |
+
+A highlight tool can store the highlighted words as the comment. Such a page is marked too, because the adapter cannot tell.
+
+The same mark is set when PDF.js cannot give the drawing operators or the annotations, because then nobody checked for lost text.
 
 ## How exact a highlight is
 
@@ -169,6 +179,8 @@ See the [measured distance to the ink](BENCHMARKS.md#highlight-and-painted-ink).
   host with `addOcr`, not directly from the rejected state.
 - PDF.js repairs some damage without a report. Text lost in such a repair is not detected. One known case: PDF.js skips a
   form with an invalid entry, for example `/OC`, so text inside that form in a font that cannot be read is not reported.
+- PDF.js leaves out an annotation that it cannot read, without a report. It also does not give the text that a redaction mark
+  puts over the page, so neither is reported.
 - PDF.js does not read text inside a tiling pattern. It counts as part of the picture.
 - The example handles one quotation for each document and shows at most 10 matches; `moreCandidates` says when there are more.
 - Native Safari and screen readers were not tested, and Firefox only on Linux. See [verification](TESTING.md#browser-checks).

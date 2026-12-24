@@ -65,7 +65,7 @@ It has not run for 0.5.0. Result for 0.4.0 on 2026-12-23, GitHub Actions, ubuntu
 
 ## Regression history
 
-The 0.3.0 suite has 88 tests, 0.4.0 has 121 and 0.5.0 has 143. For 0.3.0: the original scan reproduced local `verified` after flattening, the
+The 0.3.0 suite has 88 tests, 0.4.0 has 121 and 0.5.0 has 150. For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.
 
@@ -92,6 +92,15 @@ to another real match, a page over the character limit, and one line that does n
 of the safeguards touched in 0.5.0 are caught by the suite. 36,115 calls on 3,000 seeded inputs gave the same
 bytes or the same error in 0.4.0 and 0.5.0 when no new option was used. `test/stored-0.3.0.json` and `test/stored-0.4.0.json`
 were written by those releases. Do not make them again with newer code.
+
+A review of 0.5.0 then found that the check saw only annotation text that PDF.js draws. A field without an appearance, or with an
+old one, and the comment of a sticky note still counted as read. It also found that what an annotation draws made the highlights
+of the whole page approximate, and that nested annotations ended too early. Each has a test that failed before the fix, on
+files that PDF.js reads. 34 single-line mutations of these safeguards are caught by the suite.
+
+The check asks PDF.js for the annotations of every page. For a page with links PDF.js then reads the text once more. In one run on a
+loaded machine, 25 pages of 40 lines with 5 links each took at least 800 ms instead of 574 ms; without annotations no
+difference was visible above the noise.
 
 One old assertion changed, in `scripts/review-check.mjs`: see [migration](MIGRATION.md#from-040-to-050).
 

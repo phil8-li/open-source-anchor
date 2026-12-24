@@ -93,17 +93,23 @@ test('SA-15: an unused broken font and an empty string in a good font do not mak
   assert.equal(await run([[37, ['good', 10]], [44, [glyphs]], [37, ['broken', 10]], [44, [[-120]]]], fonts), true)
 })
 
-/** A real file with raw operators. F1 is a readable font, F4 one that PDF.js cannot load; G1 and G4 set them with `gs`; X1 and X2 are the two forms. */
-function rawPdf(stream, x1 = '', x2 = '') {
+/** A real file with raw operators. F1 is a readable font, F4 one that PDF.js cannot load; G1 and G4 set them with `gs`; X1 and X2 are the two forms.
+ * Each annotation is [its own entries, the stream of its normal appearance]; without a stream it has no appearance. */
+function rawPdf(stream, x1 = '', x2 = '', annotations = []) {
   const withStream = (dict, data) => `<< ${dict} /Length ${data.length} >>\nstream\n${data}\nendstream`
   const resources = '/Resources << /Font << /F1 4 0 R /F4 5 0 R >> /ExtGState << /G1 << /Font [4 0 R 16] >> /G4 << /Font [5 0 R 16] >> >> /XObject << /X1 9 0 R /X2 10 0 R >> >>'
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] ${resources} /Contents 8 0 R >>`,
+  const annots = `[${annotations.map((_, i) => `${11 + 2 * i} 0 R`).join(' ')}]`
+  const objects = [`<< /Type /Catalog /Pages 2 0 R ${annotations.length ? `/AcroForm << /Fields ${annots} /DR << /Font << /F1 4 0 R >> >> >> ` : ''}>>`,
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] ${resources} ${annotations.length ? `/Annots ${annots} ` : ''}/Contents 8 0 R >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     '<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light /Encoding /UniGB-UCS2-H /DescendantFonts [6 0 R] >>',
     '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> /DW 1000 /FontDescriptor 7 0 R >>',
     '<< /Type /FontDescriptor /FontName /STSong-Light /Flags 4 /FontBBox [-25 -254 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>',
-    withStream('', stream), ...[x1, x2].map(form => withStream(`/Type /XObject /Subtype /Form /BBox [0 0 300 300] ${resources}`, form))]
+    withStream('', stream), ...[x1, x2].map(form => withStream(`/Type /XObject /Subtype /Form /BBox [0 0 300 300] ${resources}`, form)),
+    ...annotations.flatMap(([entries, picture], i) => [
+      `<< /Type /Annot /Rect [40 100 240 130] ${/\/F \d/.test(entries) ? '' : '/F 4 '}${entries}${picture === undefined ? '' : ` /AP << /N ${12 + 2 * i} 0 R >>`} >>`,
+      withStream(`/Type /XObject /Subtype /Form /BBox [0 0 200 30] ${resources}`, picture ?? '')])]
   let text = '%PDF-1.5\n'
   const offsets = objects.map((body, i) => {
     const at = text.length
@@ -344,4 +350,143 @@ test('SA-15: when the check for lost text cannot run, the page is not counted as
     assert.equal(relocatePdf(okRef, extraction, id).uniquenessProven, false, name)
     assert.ok(!JSON.stringify(extraction).includes('private'), name)
   }
+})
+
+const field = '/Subtype /Widget /T (f1) /DA (/F1 12 Tf 0 g)'
+const written = `(${amount})`
+const readLine = text => `BT /F1 16 Tf 40 220 Td (${text}) Tj ET`
+
+test('SA-15: text that an annotation holds without drawing it is not in the page text either', async () => {
+  // PDF.js gives no operator for any of these, or not for all of the text. Readers show the text from the entries.
+  const cases = {
+    'a field without an appearance': [`${field} /FT /Tx /V ${written}`],
+    'a field with an old, blank appearance': [`${field} /FT /Tx /V ${written}`, '/Tx BMC EMC'],
+    'a field that shows its default value': [`${field} /FT /Tx /DV ${written}`],
+    'a chosen entry of a menu': [`${field} /FT /Ch /Ff 131072 /V ${written} /Opt [${written} (Other)]`],
+    'a chosen entry with another label than its value': [`${field} /FT /Ch /Ff 131072 /V ( ) /Opt [[( ) ${written}] [(b) (Other)]]`],
+    'a list that shows all its entries': [`${field} /FT /Ch /Opt [(Other) ${written}]`],
+    'a free text note without an appearance': [`/Subtype /FreeText /DA (/F1 12 Tf 0 g) /Contents ${written}`],
+    'a free text note with rich text only': [`/Subtype /FreeText /DA (/F1 12 Tf 0 g) /RC (<body xmlns="http://www.w3.org/1999/xhtml"><p>${amount}</p></body>)`],
+    'a sticky note': [`/Subtype /Text /Contents ${written}`],
+    'a comment on a highlight': [`/Subtype /Highlight /QuadPoints [40 240 200 240 40 215 200 215] /Contents ${written}`],
+    'a comment on a highlight that PDF.js does not draw': [`/Subtype /Highlight /QuadPoints [1] /Contents ${written}`],
+    'a comment on a frame': [`/Subtype /Square /Contents ${written}`, '0 0 200 30 re S'],
+    'a stamp with a comment': [`/Subtype /Stamp /Contents ${written}`, '0 0 200 30 re S'],
+    'a stamp that only has a name': ['/Subtype /Stamp /Name /Approved'],
+    'a button whose caption PDF.js does not give': [`${field} /FT /Btn /Ff 65536 /MK << /CA ${written} >> /A << /S /Named /N /NextPage >>`],
+  }
+  for (const [name, note] of Object.entries(cases)) {
+    const extraction = await extractPdfBytes(rawPdf(readLine(amount), '', '', [note]))
+    assert.equal(extraction.pages[0].text, amount, name)
+    assert.equal(extraction.pages[0].incompleteText, true, name)
+    const review = relocatePdf(amountRef, extraction, id)
+    assert.deepEqual([review.status, review.coverage, review.uniquenessProven, review.uncertainPages], ['candidate', 'partial', false, [1]], name)
+    const only = await extractPdfBytes(rawPdf(readLine('Invoice'), '', '', [note]))
+    assert.equal(relocatePdf(amountRef, only, id).status, 'needsExtraction', name)
+    assert.deepEqual(resolvePdf(amountRef, only, id), {status: 'needsExtraction', pages: [1]}, name)
+  }
+})
+
+test('SA-15: a selected check box or radio button counts however its mark is drawn, one that is not selected does not', async () => {
+  const line = '2 2 m 10 10 l S'
+  const box = (more, picture) => [`${field} /FT /Btn ${more}`, picture]
+  // The appearance has one picture for each state, so it is an entry here and not a stream of its own.
+  const states = '/AP << /N << /Yes 9 0 R /Off 10 0 R >> >>'
+  const read = async note => (await extractPdfBytes(rawPdf(readLine(amount), line, '', [note]))).pages[0].incompleteText
+  assert.equal(await read(box(`${states} /V /Yes /AS /Yes`)), true)
+  assert.equal(await read(box(`${states} /V /Off /AS /Off`)), undefined)
+  assert.equal(await read(box(states)), undefined)
+  assert.equal(await read(box('/V /Yes /AS /Yes')), true)
+  assert.equal(await read(box('')), undefined)
+  // Radio buttons take the value from their group. The value can name another button.
+  const radio = (value, own) => box(`/Ff 32768 /Parent << /FT /Btn /Ff 32768 /T (g) /V /${value} >> ${own}`)
+  assert.equal(await read(radio('Yes', states)), true)
+  assert.equal(await read(radio('Other', states)), undefined)
+  assert.equal(await read(radio('Off', states)), undefined)
+  assert.equal(await read(radio('Yes', '')), true, 'nothing says which button has this value')
+})
+
+test('SA-15: an annotation that shows a reader no text of its own leaves the page complete', async () => {
+  const plain = await extractPdfBytes(rawPdf(readLine(amount)))
+  const cases = {
+    'an empty field': [`${field} /FT /Tx`],
+    'a field with white space': [`${field} /FT /Tx /V (  \\n)`],
+    'a menu with nothing chosen': [`${field} /FT /Ch /Ff 131072 /Opt [(One) (Two)]`],
+    'the description of a field for assistive technology': [`${field} /FT /Tx /TU ${written} /Contents ${written}`],
+    'a signature field': [`${field} /FT /Sig`],
+    // PDF/UA asks for this description on every link. No reader paints it.
+    'the description of a link': [`/Subtype /Link /Contents ${written} /A << /S /URI /URI (https://example.com/) >>`],
+    'a highlight with an author and no comment': ['/Subtype /Highlight /T (R. Example) /QuadPoints [40 240 200 240 40 215 200 215]'],
+    'a note that is hidden': [`/Subtype /Text /F 2 /Contents ${written}`],
+    'a note that is not for the screen': [`/Subtype /Text /F 36 /Contents ${written}`],
+    'a field that is hidden': [`${field} /FT /Tx /F 2 /V ${written}`],
+    'a frame': ['/Subtype /Square', '0 0 200 30 re S'],
+  }
+  for (const [name, note] of Object.entries(cases)) {
+    const extraction = await extractPdfBytes(rawPdf(readLine(amount), '', '', [note]))
+    assert.equal(extraction.pages[0].incompleteText, undefined, name)
+    assert.equal(extraction.extractionId, plain.extractionId, name)
+    assert.equal(relocatePdf(amountRef, extraction, id).uniquenessProven, true, name)
+  }
+})
+
+test('SA-15: when the annotations of a page cannot be read, the page is not counted as completely read', async () => {
+  const okRef = anchor({...id, version: '1', pages: ['ok']}, {page: 1, start: 0, end: 2})
+  const read = async more => extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+    getTextContent: async () => ({items: [{str: 'ok', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 10]}]}), ...more})})
+  for (const getAnnotations of [undefined, null, async () => [], async () => [{subtype: 'Square'}], async () => [{fieldValue: null, contentsObj: {str: ' '}, richText: null}]]) {
+    assert.equal((await read({getAnnotations})).pages[0].incompleteText, undefined)
+  }
+  const secret = 'renderer message that must stay private'
+  const failing = {
+    rejected: async () => { throw Error(secret) }, thrown() { throw Error(secret) }, 'not a function': 'annotations',
+    'no list': async () => null, 'not a list': async () => ({length: 0}), 'an entry that is not an object': async () => [null],
+    'an entry that throws': async () => [{get fieldValue() { throw Error(secret) }}],
+  }
+  for (const [name, getAnnotations] of Object.entries(failing)) {
+    const extraction = await read({getAnnotations})
+    assert.equal(extraction.pages[0].text, 'ok', name)
+    assert.equal(extraction.pages[0].incompleteText, true, name)
+    assert.equal(relocatePdf(okRef, extraction, id).uniquenessProven, false, name)
+    assert.ok(!JSON.stringify(extraction).includes('private'), name)
+  }
+})
+
+test('SA-09: what an annotation draws does not change how exact the highlights on the page text are', async () => {
+  const boxes = async notes => {
+    const extraction = await extractPdfBytes(rawPdf('BT /F1 20 Tf 50 200 Td (ilWM) Tj ET', '', '', notes))
+    return [0, 1, 2, 3].map(start => highlight(extraction, {page: 1, start, end: start + 1}).boxes[0])
+  }
+  const plain = await boxes([])
+  assert.deepEqual(plain.map(box => box.geometryPrecision), Array(4).fill('glyph'))
+  near(plain[1].pdf[2], 58.88) // Helvetica: i and l are 222 units wide each
+  const show = (more, text) => `q BT /F1 12 Tf ${more} 2 2 Td ${text} Tj ET Q`
+  for (const [name, picture] of [['text', show('', '(Filled)')], ['spaced white space', show('0.5 Tc', '(   )')], ['spaced text', show('2 Tw 90 Tz', '(a b)')],
+    ['numbers between characters', 'BT /F1 12 Tf 2 2 Td [(a) -300 (b)] TJ ET']]) {
+    assert.deepEqual(await boxes([[`${field} /FT /Tx`, picture]]), plain, name)
+    assert.deepEqual(await boxes([[`${field} /FT /Tx`, picture], ['/Subtype /Stamp', picture]]), plain, `two with ${name}`)
+  }
+})
+
+test('SA-15: annotations can be nested, and each one has a font state of its own', async () => {
+  const glyphs = [{unicode: 'o', width: 5}, {unicode: 'k', width: 5}]
+  const fonts = {good: {}, broken: 'renderer message'}
+  const read = async ops => (await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100], commonObjs: {has: () => true, get: name => fonts[name]},
+    getTextContent: async () => ({items: [{str: 'ok', width: 10, height: 10, transform: [10, 0, 0, 10, 10, 10]}]}),
+    getOperatorList: async () => ({fnArray: ops.map(o => o[0]), argsArray: ops.map(o => o[1] ?? [])})})})).pages[0].incompleteText
+  const [begin, end, form, formEnd, save, restore] = [[80], [81], [74], [75], [10], [11]]
+  const [good, broken, shown, empty] = [[37, ['good', 10]], [37, ['broken', 10]], [44, [glyphs]], [44, [[]]]]
+  const body = [good, shown]
+  assert.equal(await read([...body, begin, begin, end, good, shown, end]), true, 'text of the outer annotation after the inner one')
+  assert.equal(await read([begin, begin, end, end, ...body]), undefined)
+  assert.equal(await read([end, ...body, begin, end]), undefined, 'an end without a begin')
+  // PDF.js starts every annotation with a new state and then goes back to the state of the page.
+  assert.equal(await read([...body, begin, broken, end, empty]), undefined)
+  assert.equal(await read([...body, broken, begin, empty, end]), undefined)
+  assert.equal(await read([...body, broken, begin, good, end, empty]), true)
+  assert.equal(await read([...body, broken, save, good, begin, restore, empty, end]), undefined)
+  // A form that never ends inside an annotation does not take the state of the page with it.
+  assert.equal(await read([...body, broken, begin, form, good, end, empty]), true)
+  assert.equal(await read([...body, begin, form, broken, end]), true, 'after a form without an end the font is unknown')
+  assert.equal(await read([...body, begin, form, good, formEnd, end, empty]), undefined)
 })

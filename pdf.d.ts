@@ -172,8 +172,27 @@ export type ReviewReason = 'humanSelectionRequired' | 'sourceRevisionChanged' | 
   'extractionChanged' | 'coverageChanged' | 'duplicateQuoteRevealed' | 'staleCandidate'
 export type ReopenReview = {readonly status: 'reopenReview'; readonly reasons: readonly ReviewReason[]}
 export type PdfValidation = ReopenReview | (PdfCoverage & {readonly status: 'valid'; readonly anchor: PdfAnchor})
-export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview | ReopenReview
-export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: RelocateOptions): PdfReview
+export type PdfRelocateOptions = RelocateOptions & {
+  /**
+   * Also list the exact occurrences when the anchor comes from this same revision: for a first confirmation, and for a
+   * new decision after the reading changed. The place it came from is one of them; compare `from`. Default false.
+   */
+  includeSameRevision?: boolean
+}
+/**
+ * List exact candidates in one extraction, with its coverage. With `includeSameRevision` the result is always a PdfReview:
+ * `candidate`, `ambiguous`, `missing` or `needsExtraction`. To learn why a saved decision ended, use
+ * revalidatePdfConfirmation(). Throws 'invalid extraction', 'invalid document', 'wrong document', 'invalid anchor',
+ * 'invalid confirmation' or 'invalid options'.
+ */
+export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity,
+  options: PdfRelocateOptions & {includeSameRevision: true}): PdfReview
+export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfRelocateOptions): PdfReview | ReopenReview
+export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfRelocateOptions): PdfReview
+/**
+ * Accept one listed candidate after a person chose it, also one from the anchor's own revision. A candidate that was
+ * changed, or that was listed for another reading, gives `reopenReview`.
+ */
 export function confirmPdfRelocation(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfCandidate,
   action: {humanSelected: true}): PdfConfirmation | ReopenReview
 export function revalidatePdfConfirmation(decision: PdfConfirmation, extraction: PdfExtraction, identity: PdfIdentity): PdfValidation

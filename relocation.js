@@ -6,12 +6,12 @@ import {
   ownFields, readAnchor, readOptions, readSource, sliceCodePoints,
 } from './internal/text.js'
 
-const OPTIONS = Object.freeze({
+export const OPTIONS = Object.freeze({
   includeContext: value => typeof value === 'boolean',
   maxContextChars: intWithin(0, 1000),
   maxCandidates: intWithin(1, 1000),
 })
-const DEFAULTS = Object.freeze({includeContext: false, maxContextChars: 32, maxCandidates: 10})
+export const DEFAULTS = Object.freeze({includeContext: false, maxContextChars: 32, maxCandidates: 10})
 const CONTEXT_KEYS = Object.freeze(['prefix', 'suffix', 'prefixTruncated', 'suffixTruncated'])
 const CHOICE_KEYS = new Set(['scope', 'id', 'version', 'page', 'start', 'end', 'from', ...CONTEXT_KEYS])
 const FROM_KEYS = new Set(['version', 'page', 'start', 'end'])
@@ -26,14 +26,19 @@ const fromOf = ref => ({version: ref.version, page: ref.page, start: ref.start, 
 export function relocate(ref, doc, options) {
   const source = readSource(doc)
   const at = readAnchor(ref, source)
-  const {includeContext, maxContextChars, maxCandidates} = readOptions(options, OPTIONS, DEFAULTS)
-  const review = {status: 'missing', scope: source.scope, id: source.id, version: source.version, from: fromOf(at),
-    candidates: [], truncated: false}
-  if (at.version === source.version) {
-    const page = source.pages[at.page - 1]
-    review.status = page !== undefined && sliceCodePoints(page, at.start, at.end) === at.quote ? 'verified' : 'conflict'
-    return review
-  }
+  const limits = readOptions(options, OPTIONS, DEFAULTS)
+  if (at.version !== source.version) return listOccurrences(at, source, limits)
+  const page = source.pages[at.page - 1]
+  const verified = page !== undefined && sliceCodePoints(page, at.start, at.end) === at.quote
+  return {...emptyReview(at, source), status: verified ? 'verified' : 'conflict'}
+}
+
+const emptyReview = (at, source) => ({status: 'missing', scope: source.scope, id: source.id, version: source.version, from: fromOf(at),
+  candidates: [], truncated: false})
+
+/** relocate() for any two revisions, also the same one. Not exported from the package. Takes validated snapshots only. */
+export function listOccurrences(at, source, {includeContext, maxContextChars, maxCandidates}) {
+  const review = emptyReview(at, source)
   const length = at.end - at.start
   for (const [i, text] of source.pages.entries()) {
     const {starts, more} = findOccurrences(text, at.quote, maxCandidates - review.candidates.length)
@@ -79,11 +84,15 @@ function readChoice(value) {
  */
 export function confirmRelocation(ref, doc, value) {
   const source = readSource(doc)
-  const at = readAnchor(ref, source)
+  return confirmOccurrence(readAnchor(ref, source), source, value, false)
+}
+
+/** confirmRelocation() on validated snapshots. Not exported from the package. */
+export function confirmOccurrence(at, source, value, sameRevision) {
   const choice = readChoice(value)
   if (choice.scope !== source.scope || choice.id !== source.id) fail('wrong document')
   if (choice.version !== source.version) fail('revision mismatch')
-  if (at.version === source.version) fail('invalid confirmation') // nothing to relocate inside one revision
+  if (at.version === source.version && !sameRevision) fail('invalid confirmation') // nothing to relocate inside one revision
   const {from, page, start, end} = choice
   if (from.version !== at.version || from.page !== at.page || from.start !== at.start || from.end !== at.end ||
     page < 1 || page > source.pages.length || start < 0 || end - start !== at.end - at.start) fail('candidate mismatch')

@@ -7,7 +7,8 @@
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
 import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
-import {confirmRelocation, relocate, resolve} from './index.js'
+import {relocate, resolve} from './index.js'
+import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
@@ -17,6 +18,8 @@ import {
 
 const LIMITS = Object.freeze({glyphMetrics: v => typeof v === 'boolean', maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
 const DEFAULT_LIMITS = Object.freeze({glyphMetrics: true, maxPages: 1000, maxCharsPerPage: 1_000_000})
+const REVIEW_RULES = Object.freeze({...LISTING_RULES, includeSameRevision: v => typeof v === 'boolean'})
+const REVIEW_DEFAULTS = Object.freeze({...LISTING, includeSameRevision: false})
 const MAX_DOCUMENT_PAGES = 100000
 const ROTATIONS = Object.freeze([0, 90, 180, 270])
 const STATUSES = Object.freeze(['extracted', 'needsExtraction'])
@@ -417,21 +420,26 @@ function multiple(source, quote) {
   return false
 }
 
+/**
+ * List where the quote occurs, for a person to choose. Inside one revision there is nothing to list, unless the caller asks
+ * for it with `includeSameRevision`: then the review has the same shape and the same rules as for another revision.
+ */
 export function relocatePdf(ref, extraction, identity, options) {
   const input = reviewInput(extraction, identity)
   const saved = isRecord(ref) && ('decisionId' in ref || 'coverage' in ref) ? readDecisionAnchor(ref) : null
   const at = readAnchor(saved ?? ref, input.source)
-  const review = relocate(at, input.source, options)
+  const {includeSameRevision, ...listing} = readOptions(options, REVIEW_RULES, REVIEW_DEFAULTS)
+  const review = includeSameRevision ? listOccurrences(at, input.source, listing) : relocate(at, input.source, listing)
   const verified = review.status === 'verified'
   const matches = review.status === 'ambiguous' || (verified && multiple(input.source, at.quote))
   const binding = coverage(input, matches, verified || review.candidates.length > 0)
-  if (saved && at.version === input.source.version) {
+  if (saved && !includeSameRevision && at.version === input.source.version) {
     const reasons = changes(saved, input, binding)
     if (!verified) reasons.push('staleCandidate')
     if (reasons.length) return reopen(...reasons)
   }
   if (input.inconsistent) fail('invalid extraction')
-  // On the same revision there is no relocation candidate, and an unread page cannot establish a conflict.
+  // An unread page cannot establish that the quote is missing or that it changed.
   if ((review.status === 'missing' && binding.coverage === 'partial') ||
     (review.status === 'conflict' && (binding.missingPages.includes(at.page) || binding.uncertainPages.includes(at.page)))) review.status = 'needsExtraction'
   const candidates = review.candidates.map(c => {
@@ -474,7 +482,7 @@ export function confirmPdfRelocation(ref, extraction, identity, choice, action) 
     if (reasons.length) return reopen(...reasons, 'staleCandidate')
     const {quote, candidateId: selected, ...core} = c
     for (const key of Object.keys(binding)) delete core[key]
-    const local = confirmRelocation(at, input.source, core)
+    const local = confirmOccurrence(at, input.source, core, true)
     const anchor = {...local.anchor, ...binding}
     return seal({status: 'confirmed', ...binding, anchor: {...anchor, decisionId: decisionId(anchor)}})
   } catch { return reopen('staleCandidate') }

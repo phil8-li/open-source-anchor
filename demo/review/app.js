@@ -19,6 +19,7 @@ const PROBLEMS = {
   reviewDeleted: ['The saved review was deleted', 'Another tab deleted it, so your last action was not saved. Open the file again to start a new review.'],
   storageUnavailable: ['The review could not be saved', 'Your last action was not saved. Try again.'],
   sameVersion: ['The quotation already belongs to this version', 'There is nothing to review. Choose another version.'],
+  limitReached: ['This file is too long to read here', 'Only a part of it was read, so nothing can be confirmed. Nothing was saved. Choose another file.'],
   wrongReview: ['The saved review is about another quotation', 'It was not changed. Choose another file.'],
   invalidInput: ['This file and the quotation do not fit together', 'Nothing was saved. Choose another file.'],
   ocrRejected: ['The recognized text was not accepted', 'Nothing was saved. Try again.'],
@@ -30,7 +31,7 @@ const REASONS = {
 }
 
 let pdfjs, storage, review
-let current // {file} when the file did not open, else {file, record, view, canvases, substitutedFontPages, page}
+let current // {file} when the file did not open, else {file, record, view, canvases, substitutedFontPages, maps, page}
 let selection = null
 let stale = false
 let busy = false
@@ -71,8 +72,8 @@ function describeOccurrence({occurrence}) {
 function describeDocument({document: d}) {
   const parts = [`${d.readPages} of ${d.pageCount} ${d.pageCount === 1 ? 'page' : 'pages'} fully read.`]
   if (d.missingPages.length) parts.push(`${pageList(d.missingPages)} ${d.missingPages.length === 1 ? 'has' : 'have'} no text to search.`)
-  if (d.incompletePages.length) parts.push(`${pageList(d.incompletePages)}: some text is in a font that cannot be read.`)
-  parts.push(d.multipleMatches ? 'The quotation occurs more than once.' : d.uniquenessProven ? 'The quotation occurs once.'
+  if (d.incompletePages.length) parts.push(`${pageList(d.incompletePages)}: some visible text was not read.`)
+  parts.push(d.multipleMatches ? 'The quotation occurs more than once.' : d.uniquenessProven ? 'The text has one exact match.'
     : 'Not proven to be the only match.')
   return [parts.join(' '), d.uniquenessProven ? 'done' : 'attention']
 }
@@ -80,6 +81,7 @@ function nextStep({nextAction: {kind, page}, document: d, candidates, occurrence
   if (stale) return ['This review changed in another tab. Load the latest state before you decide.', 'Load latest state', loadLatest]
   if (kind === 'chooseMatch') return [candidates.length === 1 ? 'Check the match, then confirm or reject it.' : `Compare ${candidates.length} matches, then confirm one.`,
     'Go to matches', () => byId('candidates').querySelector('input').focus()]
+  if (kind === 'readPage' && d.incompletePages.includes(page) && current.maps) return [`Page ${page} shows text that cannot be read here, for example in a form field or a note. Check that page yourself.`, null, null]
   if (kind === 'readPage' && d.incompletePages.includes(page)) return [`Read page ${page} again with the character maps for its font.`, `Read page ${page} again`, readWithMaps]
   if (kind === 'readPage') return [`Page ${page} is an image. Read it to check the whole document.`, `Read page ${page} with simulated OCR`, () => readPage(page)]
   if (kind === 'reopen') return ['You can review the matches again.', 'Review again', () => decide(seen => review.reopen(seen), 'Review reopened.')]
@@ -92,7 +94,7 @@ function showPage(page) {
   const {record: {extraction}, view, canvases, substitutedFontPages} = current
   const map = extraction.pages[page - 1]
   for (const button of byId('pages').children) button.setAttribute('aria-pressed', String(Number(button.value) === page))
-  const {width, height} = map.size
+  const {width, height} = map.size ?? {width: 1, height: 1} // a page that could not be opened has no size
   const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   layer.setAttribute('viewBox', `0 0 ${width} ${height}`)
   layer.setAttribute('aria-hidden', 'true')
@@ -110,7 +112,7 @@ function showPage(page) {
   paper.replaceChildren(...(canvases[page - 1] ? [canvases[page - 1]] : []), layer)
   const count = marks.length === 1 ? '1 match marked' : `${marks.length} matches marked`
   paper.setAttribute('aria-label', `Page ${page} of ${extraction.pageCount}, ${count}`)
-  byId('position').textContent = !canvases[page - 1] ? 'This tab has not drawn this version of the page. Open the file again to see it.' : !marks.length ? 'No match on this page.'
+  byId('position').textContent = !map.size ? 'This page could not be opened, so it is not shown.' : !canvases[page - 1] ? 'This tab has not drawn this version of the page. Open the file again to see it.' : !marks.length ? 'No match on this page.'
     : marks.some(mark => mark.position !== 'advanceWidths') ? 'Approximate highlight. The exact glyph position is not known.'
       : 'Highlight placed from the font’s character widths, not from the ink.'
   byId('page-text').textContent = map.text || 'This page has no text.'
@@ -234,7 +236,7 @@ async function openNow(file, {password, maps = !withoutCharacterMaps.has(file.id
       return recover(result, () => open(file))
     }
     stale = false
-    current = {file, record: result.record, canvases: opened.visited, substitutedFontPages: opened.substitutedFontPages}
+    current = {file, record: result.record, canvases: opened.visited, substitutedFontPages: opened.substitutedFontPages, maps}
     render()
     report('File opened.')
     keepFocus()

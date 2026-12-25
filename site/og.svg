@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#152b30"/>
+  <rect x="44" y="44" width="1112" height="542" rx="20" fill="#0f2328" stroke="#254248" stroke-width="2"/>
+  <text x="92" y="118" fill="#5eead4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="700">OPEN SOURCE ANCHOR · v0.5.0 · MIT</text>
+  <text x="92" y="190" fill="#e6f1ef" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif" font-size="52" font-weight="700">Verify citations across revised</text>
+  <text x="92" y="248" fill="#e6f1ef" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif" font-size="52" font-weight="700">documents without silent retargeting</text>
+  <text x="92" y="298" fill="#9cb5b1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif" font-size="24">Exact Unicode code-point anchors · W3C selectors · PDF glyph highlights · OCR revalidation</text>
+
+  <!-- Proof sheet comparison cards -->
+  <rect x="92" y="336" width="490" height="162" rx="14" fill="#e4f4ef" stroke="#9fe3ce" stroke-width="2"/>
+  <text x="120" y="370" fill="#095c56" font-family="ui-monospace, Menlo, monospace" font-size="16" font-weight="700">PAGE 1 · TEXT LAYER · [102, 126)</text>
+  <rect x="118" y="392" width="328" height="38" rx="5" fill="#ffde5f" stroke="#926000" stroke-width="2"/>
+  <text x="130" y="418" fill="#152b30" font-family="Georgia, serif" font-size="22" font-weight="700">Salinity held at 32 ppt.</text>
+  <rect x="120" y="446" width="136" height="30" rx="15" fill="#095c56"/>
+  <text x="188" y="466" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, Menlo, monospace" font-size="15" font-weight="700">candidate</text>
+  <rect x="268" y="446" width="228" height="30" rx="15" fill="#fff3d6" stroke="#d9a94e" stroke-width="1.5"/>
+  <text x="382" y="466" text-anchor="middle" fill="#67470d" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="700">uniquenessProven: false</text>
+
+  <rect x="618" y="336" width="490" height="162" rx="14" fill="#132327" stroke="#3e6167" stroke-width="2"/>
+  <text x="646" y="370" fill="#9cb5b1" font-family="ui-monospace, Menlo, monospace" font-size="16" font-weight="700">PAGE 2 · AFTER OCR REVALIDATION</text>
+  <text x="646" y="418" fill="#e6f1ef" font-family="Georgia, serif" font-size="21">Duplicate quote found on page 2</text>
+  <rect x="646" y="446" width="166" height="30" rx="15" fill="#8b2c20"/>
+  <text x="729" y="466" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, Menlo, monospace" font-size="15" font-weight="700">reopenReview</text>
+  <rect x="824" y="446" width="252" height="30" rx="15" fill="#381614" stroke="#991b1b" stroke-width="1.5"/>
+  <text x="950" y="466" text-anchor="middle" fill="#fca5a5" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="700">duplicateQuoteRevealed</text>
+
+  <text x="92" y="546" fill="#cce0dc" font-family="ui-monospace, Menlo, monospace" font-size="20">150 tests · 0 required deps · W3C &amp; optional PDF.js 6.5.438 · phil8-li</text>
+</svg>

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Source Anchor vs. dom-anchor-text-quote, Recogito, and raw PDF.js search</title>
+  <meta name="description" content="Compare revision-aware exact citation anchoring, coverage accounting, and glyph-accurate PDF highlights with DOM fuzzy anchors, annotation UI frameworks, and raw PDF.js text search.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6faf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1719" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://phil8-li.github.io/open-source-anchor/compare/">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Open Source Anchor">
+  <meta property="og:title" content="Open Source Anchor vs. dom-anchor-text-quote, Recogito, and raw PDF.js search">
+  <meta property="og:description" content="Compare revision-aware exact citation anchoring, coverage accounting, and glyph-accurate PDF highlights with DOM fuzzy anchors, annotation UI frameworks, and raw PDF.js text search.">
+  <meta property="og:url" content="https://phil8-li.github.io/open-source-anchor/compare/">
+  <meta property="og:image" content="https://phil8-li.github.io/open-source-anchor/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Proof sheet comparing a highlighted Page 1 quote with partial coverage against Page 2 OCR revalidation returning reopenReview and duplicateQuoteRevealed in Open Source Anchor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Open Source Anchor vs. dom-anchor-text-quote, Recogito, and raw PDF.js search">
+  <meta name="twitter:description" content="Compare revision-aware exact citation anchoring, coverage accounting, and glyph-accurate PDF highlights with DOM fuzzy anchors, annotation UI frameworks, and raw PDF.js text search.">
+  <meta name="twitter:image" content="https://phil8-li.github.io/open-source-anchor/og.png">
+  <meta name="twitter:image:alt" content="Proof sheet comparing a highlighted Page 1 quote with partial coverage against Page 2 OCR revalidation returning reopenReview and duplicateQuoteRevealed in Open Source Anchor">
+  <script>try{var t=localStorage.getItem('osa-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch{}</script>
+  <link rel="stylesheet" href="../styles.css">
+  <!-- AEO:JSONLD:START -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#author",
+      "name": "Haoyang (Phil) Li",
+      "alternateName": "phil8-li",
+      "url": "https://www.haoyangli.com",
+      "sameAs": [
+        "https://github.com/phil8-li"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#site",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "publisher": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#app",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Web Browser",
+      "softwareVersion": "0.5.0",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "license": "https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE",
+      "codeRepository": "https://github.com/phil8-li/open-source-anchor",
+      "image": "https://phil8-li.github.io/open-source-anchor/og.png"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#source",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "codeRepository": "https://github.com/phil8-li/open-source-anchor",
+      "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "license": "https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE",
+      "programmingLanguage": [
+        "JavaScript",
+        "TypeScript"
+      ],
+      "runtimePlatform": "Node.js >=22.12.0, ES Modules (Browser)",
+      "version": "0.5.0",
+      "image": "https://phil8-li.github.io/open-source-anchor/og.png"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://phil8-li.github.io/open-source-anchor/compare/#page",
+      "url": "https://phil8-li.github.io/open-source-anchor/compare/",
+      "name": "Open Source Anchor vs. dom-anchor-text-quote, Recogito, and raw PDF.js search",
+      "description": "Compare revision-aware exact citation anchoring, coverage accounting, and glyph-accurate PDF highlights with DOM fuzzy anchors, annotation UI frameworks, and raw PDF.js text search.",
+      "about": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#source"
+      },
+      "mainEntity": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/compare/#faq"
+      },
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#site"
+      },
+      "breadcrumb": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/compare/#breadcrumbs"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-25"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://phil8-li.github.io/open-source-anchor/compare/#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Open Source Anchor",
+          "item": "https://phil8-li.github.io/open-source-anchor/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Compare & FAQ",
+          "item": "https://phil8-li.github.io/open-source-anchor/compare/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://phil8-li.github.io/open-source-anchor/compare/#faq",
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/compare/#page"
+      },
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I anchor and verify exact text citations across revised PDFs without silent fuzzy retargeting?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Create a revision-bound anchor with anchor(source, { page, start, end }), search another revision with relocatePdf(ref, extraction, identity), and require an explicit human choice via confirmPdfRelocation(..., { humanSelected: true }). Cross-revision lookups never return verified or fuzzy scores."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Open Source Anchor support W3C Web Annotation TextQuoteSelector and TextPositionSelector in Unicode code points?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Import toSpecificResource and fromSpecificResource from open-source-anchor/w3c. They round-trip SpecificResource payloads with TextQuoteSelector and TextPositionSelector using Unicode code points by default, plus cross-page ordered Lists and optional graphemeSafe checks via Intl.Segmenter."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I prevent false uniqueness claims when a PDF has scanned pages, unloaded fonts, or form annotations?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Use relocatePdf and revalidatePdfConfirmation rather than plain-text search. Scanned pages report needsExtraction, unloaded fonts or form/note/stamp annotations set incompleteText: true, and any incomplete coverage keeps uniquenessProven: false."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Open Source Anchor compute glyph-accurate PDF highlight rectangles across rotation, CropBox, UserUnit, and vertical CJK text?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), labeling adjusted-spacing cases explicitly as uniform-fallback."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Apply local OCR output with applyOcrResults(extraction, results) from open-source-anchor/ocr, then call revalidatePdfConfirmation(decision, updatedExtraction, identity). If a duplicate quote appears, it returns status 'reopenReview' with reason 'duplicateQuoteRevealed' and DecisionLog appends an invalidation entry."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does open-source-anchor require PDF.js or React to run core text anchoring?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. package.json declares zero runtime dependencies, and both pdfjs-dist@^6.5.438 and react@^18 || ^19 are optional peerDependencies. Core anchoring (open-source-anchor) and W3C selectors (open-source-anchor/w3c) run offline with zero peers installed."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What is the difference between open-source-anchor, dom-anchor-text-quote, and Recogito?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "dom-anchor-text-quote targets HTML DOMs with edit-distance fuzzy recovery, and Recogito is a full annotation UI framework. Open Source Anchor is a headless, zero-dependency verification library for paged documents and PDFs that separates local match, whole-document coverage, and human confirmation."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is open-source-anchor published on the npm registry?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. package.json sets private: true (enforced by test/package.test.js) to prevent accidental registry publishing. Clone https://github.com/phil8-li/open-source-anchor, run npm pack, and install the local open-source-anchor-0.5.0.tgz tarball into your ESM project."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <!-- AEO:JSONLD:END -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<main class="wrap comparison" id="main" tabindex="-1">
+  <nav class="crumb-nav" aria-label="Breadcrumb">
+    <a href="../">&larr; Open Source Anchor</a>
+    <a href="../demo/">PDF review playground</a>
+    <a href="./index.md">Markdown</a>
+    <a href="https://github.com/phil8-li/open-source-anchor">GitHub</a>
+  </nav>
+  <header>
+    <h1>Which citation anchoring approach fits your document workflow?</h1>
+    <p>When a document gains a cover page or later OCR reveals a duplicate passage, you must choose between silent fuzzy recovery, turnkey UI frameworks, and explicit revision-aware verification.</p>
+  </header>
+  <div class="matrix">
+    <table aria-label="Citation anchoring approaches compared">
+      <thead><tr><th scope="col">Decision</th><th scope="col">Open Source Anchor</th><th scope="col">DOM fuzzy anchors (dom-anchor-text-quote)</th><th scope="col">Annotation UI frameworks (Recogito)</th><th scope="col">Raw PDF.js text search</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Cross-revision retargeting</th><td><span aria-hidden="true">Open Source Anchor</span>Explicit candidate, ambiguous, or missing results plus required human confirmation; zero fuzzy scores</td><td><span aria-hidden="true">DOM fuzzy anchors (dom-anchor-text-quote)</span>Edit-distance fuzzy matching silently retargets citations onto changed text</td><td><span aria-hidden="true">Annotation UI frameworks (Recogito)</span>UI-managed selectors focused on interactive web annotations</td><td><span aria-hidden="true">Raw PDF.js text search</span>Manual string search with no anchor lifecycle or confirmation model</td></tr>
+        <tr><th scope="row">Partial coverage &amp; OCR</th><td><span aria-hidden="true">Open Source Anchor</span>Tracks needsExtraction, incompleteText, uniquenessProven: false, and reopenReview when later OCR reveals duplicates</td><td><span aria-hidden="true">DOM fuzzy anchors (dom-anchor-text-quote)</span>Assumes complete DOM text is already loaded</td><td><span aria-hidden="true">Annotation UI frameworks (Recogito)</span>Page-local DOM focus without PDF coverage accounting</td><td><span aria-hidden="true">Raw PDF.js text search</span>Silently omits unloaded fonts and form/note/stamp annotation text</td></tr>
+        <tr><th scope="row">W3C Web Annotation selectors</th><td><span aria-hidden="true">Open Source Anchor</span>Round-trips SpecificResource in both Unicode code-point and UTF-16 DOM units, cross-page Lists, and graphemeSafe checks</td><td><span aria-hidden="true">DOM fuzzy anchors (dom-anchor-text-quote)</span>DOM UTF-16 offsets only</td><td><span aria-hidden="true">Annotation UI frameworks (Recogito)</span>W3C-style annotation UI model</td><td><span aria-hidden="true">Raw PDF.js text search</span>No W3C selector support</td></tr>
+        <tr><th scope="row">PDF highlight geometry</th><td><span aria-hidden="true">Open Source Anchor</span>Glyph-advance boxes across /Rotate (0/90/180/270), CropBox, /UserUnit, vertical/CJK text, with labeled uniform-fallback</td><td><span aria-hidden="true">DOM fuzzy anchors (dom-anchor-text-quote)</span>DOM Range rectangles only (no PDF coordinate geometry)</td><td><span aria-hidden="true">Annotation UI frameworks (Recogito)</span>UI overlay layer for supported media</td><td><span aria-hidden="true">Raw PDF.js text search</span>Raw text items requiring custom rotation, crop, and glyph math</td></tr>
+        <tr><th scope="row">Dependencies</th><td><span aria-hidden="true">Open Source Anchor</span>0 runtime dependencies; pdfjs-dist@6.5.438 and React 18/19 are optional peers</td><td><span aria-hidden="true">DOM fuzzy anchors (dom-anchor-text-quote)</span>DOM &amp; approximate-string-match helpers</td><td><span aria-hidden="true">Annotation UI frameworks (Recogito)</span>9 runtime dependencies (registry checked 2026-12-22)</td><td><span aria-hidden="true">Raw PDF.js text search</span>Requires ~37.6 MB unpacked pdfjs-dist + cmaps upfront</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="caveat">Checked against docs/ARCHITECTURE.md Reuse Assessment on 2026-12-25 (registry dependency counts checked 2026-12-22). Choose based on whether your citations live in mutable web DOMs or audited revised documents.</p>
+  <div class="choice">
+    <section><h2>When Open Source Anchor fits</h2><p>Use Open Source Anchor when citations across revised PDFs or paged texts require exact Unicode code-point verification, explicit partial-coverage and OCR revalidation, glyph-accurate PDF highlights, and human sign-off.</p></section>
+    <section><h2>When another tool fits</h2><p>Choose dom-anchor-text-quote for browser-only HTML pages where fuzzy recovery is acceptable. Choose Recogito when you want a turnkey interactive annotation UI framework. Use raw PDF.js directly for ad-hoc full-text search without citation audit trails.</p></section>
+  </div>
+  <section id="faq" aria-labelledby="faq-heading">
+    <h2 id="faq-heading">Frequently asked questions</h2>
+    <article><h3>How do I anchor and verify exact text citations across revised PDFs without silent fuzzy retargeting?</h3><p>Create a revision-bound anchor with anchor(source, { page, start, end }), search another revision with relocatePdf(ref, extraction, identity), and require an explicit human choice via confirmPdfRelocation(..., { humanSelected: true }). Cross-revision lookups never return verified or fuzzy scores.</p></article>
+    <article><h3>How does Open Source Anchor support W3C Web Annotation TextQuoteSelector and TextPositionSelector in Unicode code points?</h3><p>Import toSpecificResource and fromSpecificResource from open-source-anchor/w3c. They round-trip SpecificResource payloads with TextQuoteSelector and TextPositionSelector using Unicode code points by default, plus cross-page ordered Lists and optional graphemeSafe checks via Intl.Segmenter.</p></article>
+    <article><h3>How do I prevent false uniqueness claims when a PDF has scanned pages, unloaded fonts, or form annotations?</h3><p>Use relocatePdf and revalidatePdfConfirmation rather than plain-text search. Scanned pages report needsExtraction, unloaded fonts or form/note/stamp annotations set incompleteText: true, and any incomplete coverage keeps uniquenessProven: false.</p></article>
+    <article><h3>How does Open Source Anchor compute glyph-accurate PDF highlight rectangles across rotation, CropBox, UserUnit, and vertical CJK text?</h3><p>highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), labeling adjusted-spacing cases explicitly as uniform-fallback.</p></article>
+    <article><h3>How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?</h3><p>Apply local OCR output with applyOcrResults(extraction, results) from open-source-anchor/ocr, then call revalidatePdfConfirmation(decision, updatedExtraction, identity). If a duplicate quote appears, it returns status 'reopenReview' with reason 'duplicateQuoteRevealed' and DecisionLog appends an invalidation entry.</p></article>
+    <article><h3>Does open-source-anchor require PDF.js or React to run core text anchoring?</h3><p>No. package.json declares zero runtime dependencies, and both pdfjs-dist@^6.5.438 and react@^18 || ^19 are optional peerDependencies. Core anchoring (open-source-anchor) and W3C selectors (open-source-anchor/w3c) run offline with zero peers installed.</p></article>
+    <article><h3>What is the difference between open-source-anchor, dom-anchor-text-quote, and Recogito?</h3><p>dom-anchor-text-quote targets HTML DOMs with edit-distance fuzzy recovery, and Recogito is a full annotation UI framework. Open Source Anchor is a headless, zero-dependency verification library for paged documents and PDFs that separates local match, whole-document coverage, and human confirmation.</p></article>
+    <article><h3>How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?</h3><p>Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization.</p></article>
+    <article><h3>Is open-source-anchor published on the npm registry?</h3><p>No. package.json sets private: true (enforced by test/package.test.js) to prevent accidental registry publishing. Clone https://github.com/phil8-li/open-source-anchor, run npm pack, and install the local open-source-anchor-0.5.0.tgz tarball into your ESM project.</p></article>
+  </section>
+  <div class="cta-row">
+    <a class="btn btn-primary" href="../demo/">Open PDF Review Playground</a>
+    <a class="btn btn-secondary" href="../">Back to overview</a>
+    <a class="btn btn-secondary" href="https://github.com/phil8-li/open-source-anchor/blob/main/docs/ARCHITECTURE.md">Read Architecture</a>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>Open Source Anchor v0.5.0 · MIT License · By <a href="https://www.haoyangli.com">Haoyang (Phil) Li</a> · Updated 2026-12-25</p>
+    <nav class="footer-links" aria-label="References">
+      <a href="../index.md">Overview Markdown</a>
+      <a href="./index.md">Comparison Markdown</a>
+      <a href="../llms.txt">llms.txt</a>
+      <a href="../llms-full.txt">llms-full.txt</a>
+      <a href="https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE">MIT License</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

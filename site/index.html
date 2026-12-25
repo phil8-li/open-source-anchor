@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Source Anchor — Revision-Aware Text Citation, W3C Selector &amp; PDF Highlight Library</title>
+  <meta name="description" content="Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6faf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1719" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://phil8-li.github.io/open-source-anchor/">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Open Source Anchor">
+  <meta property="og:title" content="Open Source Anchor — Revision-Aware Text Citation, W3C Selector &amp; PDF Highlight Library">
+  <meta property="og:description" content="Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.">
+  <meta property="og:url" content="https://phil8-li.github.io/open-source-anchor/">
+  <meta property="og:image" content="https://phil8-li.github.io/open-source-anchor/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Proof sheet comparing a highlighted Page 1 quote with partial coverage against Page 2 OCR revalidation returning reopenReview and duplicateQuoteRevealed in Open Source Anchor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Open Source Anchor — Revision-Aware Text Citation, W3C Selector &amp; PDF Highlight Library">
+  <meta name="twitter:description" content="Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.">
+  <meta name="twitter:image" content="https://phil8-li.github.io/open-source-anchor/og.png">
+  <meta name="twitter:image:alt" content="Proof sheet comparing a highlighted Page 1 quote with partial coverage against Page 2 OCR revalidation returning reopenReview and duplicateQuoteRevealed in Open Source Anchor">
+  <script>try{var t=localStorage.getItem('osa-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch{}</script>
+  <link rel="stylesheet" href="./styles.css">
+  <!-- AEO:JSONLD:START -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#author",
+      "name": "Haoyang (Phil) Li",
+      "alternateName": "phil8-li",
+      "url": "https://www.haoyangli.com",
+      "sameAs": [
+        "https://github.com/phil8-li"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#site",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "publisher": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "inLanguage": "en"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#app",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Web Browser",
+      "softwareVersion": "0.5.0",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "license": "https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE",
+      "codeRepository": "https://github.com/phil8-li/open-source-anchor",
+      "image": "https://phil8-li.github.io/open-source-anchor/og.png"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#source",
+      "name": "Open Source Anchor",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "codeRepository": "https://github.com/phil8-li/open-source-anchor",
+      "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
+      "author": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#author"
+      },
+      "license": "https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE",
+      "programmingLanguage": [
+        "JavaScript",
+        "TypeScript"
+      ],
+      "runtimePlatform": "Node.js >=22.12.0, ES Modules (Browser)",
+      "version": "0.5.0",
+      "image": "https://phil8-li.github.io/open-source-anchor/og.png"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#page",
+      "url": "https://phil8-li.github.io/open-source-anchor/",
+      "name": "Open Source Anchor — Revision-Aware Text Citation, W3C Selector & PDF Highlight Library",
+      "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
+      "about": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#source"
+      },
+      "mainEntity": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#app"
+      },
+      "isPartOf": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#site"
+      },
+      "breadcrumb": {
+        "@id": "https://phil8-li.github.io/open-source-anchor/#breadcrumbs"
+      },
+      "inLanguage": "en",
+      "dateModified": "2026-12-25"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://phil8-li.github.io/open-source-anchor/#breadcrumbs",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Open Source Anchor",
+          "item": "https://phil8-li.github.io/open-source-anchor/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+  <!-- AEO:JSONLD:END -->
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">
+        <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <rect width="64" height="64" rx="14" fill="currentColor" opacity="0.14"/>
+          <rect x="16" y="12" width="32" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="4"/>
+          <rect x="20" y="28" width="24" height="8" rx="2" fill="currentColor"/>
+        </svg>
+        Open Source Anchor
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="./demo/">PDF review playground</a>
+        <a href="#install">Install</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#compatibility">Compatibility</a>
+        <a href="./compare/">Compare &amp; FAQ</a>
+        <a href="https://github.com/phil8-li/open-source-anchor">GitHub</a>
+        <button id="theme-toggle" class="theme-btn" type="button" aria-pressed="false">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-meta">
+          <span>open-source-anchor v0.5.0</span>
+          <span>MIT License</span>
+          <span>Zero required dependencies</span>
+          <span>Author: Haoyang (Phil) Li (phil8-li)</span>
+        </div>
+        <h1>Verify citations across revised documents without silent retargeting</h1>
+        <p class="hero-lede">
+          Open Source Anchor by Haoyang (Phil) Li (phil8-li) is a zero-dependency, MIT-licensed ESM citation library for researchers, compliance reviewers, and PDF annotation engineers. It resolves page-local text quotes in exact Unicode code points, keeps local match, whole-document coverage, and human confirmation strictly separate, and reopens reviews when later OCR reveals duplicates.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="./demo/">Open PDF Review Playground</a>
+          <a class="btn btn-secondary" href="./compare/">Compare approaches &amp; FAQ</a>
+          <a class="btn btn-secondary" href="https://github.com/phil8-li/open-source-anchor">View source on GitHub</a>
+        </div>
+
+        <figure class="proof-figure">
+          <div class="proof-grid">
+            <article class="sheet">
+              <div class="sheet-head">
+                <span>Estuary survey · Revision 2 · Page 1</span>
+                <span>Text layer</span>
+              </div>
+              <p class="sheet-quote">01 WATER SAMPLE<br><mark>Salinity held at 32 ppt.</mark><br>Both instruments returned the same reading.</p>
+              <p class="sheet-meta">Unicode code points [102, 126) · glyph-advance box · Page 2 unread</p>
+              <div class="badge-row">
+                <span class="pill pill-sea">candidate</span>
+                <span class="pill pill-amber">coverage: partial</span>
+                <span class="pill pill-amber">uniquenessProven: false</span>
+              </div>
+            </article>
+            <article class="sheet">
+              <div class="sheet-head">
+                <span>Estuary survey · Revision 2 · Page 2</span>
+                <span>After local OCR</span>
+              </div>
+              <p class="sheet-quote">03 REPEAT SAMPLE<br><mark>Salinity held at 32 ppt.</mark><br>This reading was copied into the station log.</p>
+              <p class="sheet-meta">revalidatePdfConfirmation() invalidates stale approval automatically</p>
+              <div class="badge-row">
+                <span class="pill pill-reopen">reopenReview</span>
+                <span class="pill pill-reopen">duplicateQuoteRevealed</span>
+                <span class="pill pill-sea">DecisionLog entry</span>
+              </div>
+            </article>
+          </div>
+          <figcaption>
+            Step through this exact scenario in the interactive <a href="./demo/">PDF Review Playground</a> (runs statically in <strong>Offline SVG mode</strong> with zero peers or uploads). For the full PDF.js + CJK + AES-256 password-protected reference integration (<code>/demo/review/</code>), run <code>npm ci &amp;&amp; npm run demo</code> locally.
+          </figcaption>
+        </figure>
+
+        <ul class="stats" aria-label="Verified repository metrics">
+          <li><span class="stat-val">150</span><span class="stat-label">Passing Node tests</span></li>
+          <li><span class="stat-val">0</span><span class="stat-label">Required dependencies</span></li>
+          <li><span class="stat-val">0.00 pt</span><span class="stat-label">Glyph inner-edge error</span></li>
+          <li><span class="stat-val">6</span><span class="stat-label">Typed ESM entry points</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band" id="install">
+      <div class="wrap">
+        <h2>Install from source or local tarball</h2>
+        <p class="band-intro">
+          <code>open-source-anchor</code> sets <code>"private": true</code> in <code>package.json</code> (enforced by <code>test/package.test.js</code>) to prevent accidental npm registry publication. Core anchoring and W3C selectors need zero peers; <code>pdfjs-dist@6.5.438</code> and React 18/19 are optional peers.
+        </p>
+
+        <div class="code-stack">
+          <div class="code-panel">
+            <div class="code-head">
+              <span>Local checkout, tests, demo &amp; tarball install</span>
+              <button type="button" class="copy-btn" data-copy="cmd-install">Copy commands</button>
+            </div>
+            <pre id="cmd-install" tabindex="0" role="region" aria-label="Local checkout, tests, demo, and tarball install commands"><code>git clone https://github.com/phil8-li/open-source-anchor.git
+cd open-source-anchor
+npm ci            # installs optional pdfjs-dist@6.5.438 for PDF tests &amp; /demo/review/
+npm test
+node example.mjs
+npm run demo      # guided playground at / and full PDF.js reference at /demo/review/
+
+# Pack and install into another ESM project:
+npm pack
+npm install /absolute/path/to/open-source-anchor-0.5.0.tgz
+# Optional peer for PDF byte extraction:
+npm install pdfjs-dist@6.5.438</code></pre>
+          </div>
+
+          <div class="code-panel">
+            <div class="code-head">
+              <span>Minimal working example (ESM, zero peers)</span>
+              <button type="button" class="copy-btn" data-copy="cmd-example">Copy code</button>
+            </div>
+            <pre id="cmd-example" tabindex="0" role="region" aria-label="Minimal working ESM example with zero peers"><code>import { anchor, resolve } from 'open-source-anchor'
+
+const doc = {
+  scope: 'demo',
+  id: 'report',
+  version: '1',
+  pages: ['A 🌍 result'],
+}
+const ref = anchor(doc, { page: 1, start: 2, end: 3 })
+
+const revised = { ...doc, version: '2', pages: ['cover', ...doc.pages] }
+console.log(resolve(ref, revised))
+// { status: 'candidate', candidate: { page: 2, start: 2, end: 3 } }</code></pre>
+          </div>
+        </div>
+
+        <p class="callout callout-warn">
+          <strong>Local and staged playground (pending GitHub Pages enablement) vs. full PDF.js reference:</strong> The interactive <a href="./demo/">PDF Review Playground</a> runs in <strong>Offline SVG mode</strong> with zero external dependencies. The SA-15 reference integration (<code>/demo/review/</code>) exercises <code>pdfjs-dist@6.5.438</code>, CJK character maps, vertical text, damaged PDFs, and AES-256 password-protected PDFs locally via <code>npm ci &amp;&amp; npm run demo</code>.
+        </p>
+      </div>
+    </section>
+
+    <section class="band" id="capabilities">
+      <div class="wrap">
+        <h2>Distinguishing capabilities &amp; entry points</h2>
+        <p class="band-intro">
+          Every function validates inputs with fixed error messages that never leak source text, quotes, or caller identifiers, and never mutates arguments.
+        </p>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Zero silent retargeting</h3>
+            <p><code>anchor</code>, <code>resolve</code>, <code>relocate</code>, and <code>confirmRelocation</code> return <code>verified</code> or <code>conflict</code> on the same revision and <code>candidate</code>, <code>ambiguous</code>, or <code>missing</code> across revisions with zero fuzzy scores. Confirmation is always explicit.</p>
+          </article>
+          <article class="card">
+            <h3>Coverage &amp; OCR revalidation</h3>
+            <p><code>relocatePdf</code>, <code>confirmPdfRelocation</code>, <code>applyOcrResults</code>, and <code>revalidatePdfConfirmation</code> track <code>needsExtraction</code>, <code>incompleteText</code> (unloaded fonts or form/note/stamp annotations), and reopen confirmed citations with <code>reopenReview</code> if later OCR reveals a duplicate.</p>
+          </article>
+          <article class="card">
+            <h3>W3C Web Annotation selectors</h3>
+            <p><code>open-source-anchor/w3c</code> round-trips <code>SpecificResource</code> with <code>TextQuoteSelector</code> and <code>TextPositionSelector</code> in both Unicode <code>code-point</code> and DOM <code>utf-16</code> units, supports cross-page <code>List</code> spans with <code>graphemeSafe: true</code>, and isolates lossy <code>RangeSelector</code> profiles.</p>
+          </article>
+          <article class="card">
+            <h3>Glyph-accurate PDF highlights</h3>
+            <p><code>highlight</code> computes <code>pdf</code> user-space boxes and top-left <code>normalized</code> display boxes across <code>/Rotate</code> (0/90/180/270), <code>CropBox</code>, <code>/UserUnit</code>, vertical text, and mixed CJK tables, labeling adjusted letter spacing explicitly as <code>uniform-fallback</code>.</p>
+          </article>
+          <article class="card">
+            <h3>Same-revision review (SA-16)</h3>
+            <p><code>relocatePdf(..., { includeSameRevision: true })</code> lets hosts confirm a passage within its original revision or re-decide after extraction improves, while keeping core <code>relocate</code> strictly cross-revision.</p>
+          </article>
+          <article class="card">
+            <h3>Optional viewer &amp; React overlay</h3>
+            <p><code>open-source-anchor/viewer</code> exposes <code>renderPdfPage</code> and <code>overlayRects</code>; <code>open-source-anchor/react</code> provides a decorative <code>HighlightOverlay</code> for optional peer React 18 or 19.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="benchmarks">
+      <div class="wrap">
+        <h2 id="benchmarks-heading">Verified measurements</h2>
+        <p class="band-intro">
+          Measured on synthetic local fixtures (<code>docs/BENCHMARKS.md</code>, not throughput promises).
+        </p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="benchmarks-heading">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Measurement</th>
+                <th scope="col">Fixture &amp; method</th>
+                <th scope="col">Verified result</th>
+                <th scope="col">Environment</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Glyph advance vs. uniform width</th>
+                <td>20 pt Helvetica <code>ilWM</code> with explicit <code>/Widths</code> (<code>npm run bench:glyphs</code>)</td>
+                <td><strong>0.00 pt</strong> max inner-edge error (101.95 ms / 10k highlights) vs. <strong>13.33 pt</strong> uniform advance (105.83 ms)</td>
+                <td>Linux x64, Node 22.23.2</td>
+              </tr>
+              <tr>
+                <th scope="row">Painted-ink overhang across browsers</th>
+                <td><code>scripts/overlay-error.mjs</code> at 8 px/pt on embedded Latin, Chinese, 0/90/180/270 rotations, mixed CJK tables, and vertical text</td>
+                <td><strong>0 pt</strong> ink outside highlight boxes across all embedded fixtures in all three browsers</td>
+                <td>Ubuntu 24.04: Chromium 138, Firefox 139, WebKit 18.5, PDF.js 6.5.438</td>
+              </tr>
+              <tr>
+                <th scope="row">Batch decision revalidation (0.5.0)</th>
+                <td>200-page document, 40 confirmed quotes revalidated via <code>revalidatePdfConfirmation</code> (1,500–6,000 chars/page)</td>
+                <td>Median <strong>0.2–0.25 ms</strong> per text-layer check (<strong>0.45 ms</strong> all-OCR); 40 checks in 8–10 ms min</td>
+                <td>macOS arm64, Node 24.22.3 (2026-12-24)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="compatibility">
+      <div class="wrap">
+        <h2 id="compat-heading">Compatibility matrix (verified 2026-12-25)</h2>
+        <p class="band-intro">
+          Tested runtimes, optional peers, and untested platforms verified directly from repository CI workflows and local tests.
+        </p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="compat-heading">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Surface</th>
+                <th scope="col">Status</th>
+                <th scope="col">Verification source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Node.js 22.12.0, 22.x, 24.x (Ubuntu Linux)</th>
+                <td>Verified</td>
+                <td><code>.github/workflows/ci.yml</code> (strict TypeScript 5.8.3 NodeNext, offline install without peers, optional <code>pdfjs-dist@6.5.438</code> and React checks)</td>
+              </tr>
+              <tr>
+                <th scope="row">Node.js 24.x (macOS arm64)</th>
+                <td>Verified locally</td>
+                <td><code>npm test</code> 150/150 passing on 2026-12-25; 200-page revalidation benchmark</td>
+              </tr>
+              <tr>
+                <th scope="row">Browsers — Chromium 138, Firefox 139, WebKit 18.5 (Linux)</th>
+                <td>Verified</td>
+                <td><code>.github/workflows/browsers.yml</code> (<code>review-check.mjs</code> and <code>overlay-error.mjs</code>)</td>
+              </tr>
+              <tr>
+                <th scope="row">Optional peers: <code>pdfjs-dist@6.5.438</code>, <code>react@18/19</code></th>
+                <td>Verified (optional)</td>
+                <td>Optional in <code>peerDependenciesMeta</code>; PDF.js 6.5.438 targets Node &gt;=22.13 or &gt;=24</td>
+              </tr>
+              <tr>
+                <th scope="row">Windows</th>
+                <td>Untested in CI</td>
+                <td>Explicitly documented in <code>docs/ARCHITECTURE.md</code> Residual Risks</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="limitations">
+      <div class="wrap">
+        <h2>Honest limitations &amp; maturity</h2>
+        <p class="band-intro">
+          <strong>Maturity (2026-12-25):</strong> Version <code>0.5.0</code> private review build (<code>v0.1.0</code> tagged; SA-01 through SA-16 implemented; <code>private: true</code>, not published to npm).
+        </p>
+        <ul class="plain-list">
+          <li><strong>Host responsibilities:</strong> Not a document store, OCR engine, fuzzy matcher, or automatic citation repairer. Hosts own identity, persistence, permissions, OCR recognition, and human consent.</li>
+          <li><strong>PDF.js version &amp; Node floor:</strong> Only <code>pdfjs-dist@6.5.438</code> is exercised (targets Node &gt;=22.13 or &gt;=24); core and <code>./w3c</code> require Node &gt;=22.12.0 with zero peers.</li>
+          <li><strong>Exact sequence matching:</strong> <code>uniquenessProven</code> checks exact character sequences within extracted page text; a duplicate copy broken across a line break is another sequence and is not counted.</li>
+          <li><strong>Hidden image text &amp; PDF.js repairs:</strong> A populated text layer does not prove a page has no unrecognized image text, and PDF.js silently repairs some damaged files without reporting dropped text.</li>
+          <li><strong>Advance-width geometry:</strong> Highlight rectangles use glyph advance widths, not painted ink outlines. Complex shaping, ligatures, adjusted letter spacing, and scans without geometry fall back explicitly (<code>uniform-fallback</code> or no overlay).</li>
+          <li><strong>Non-cryptographic fingerprints:</strong> Extraction fingerprints detect accidental drift in extracted text and coverage; they are neither file hashes nor cryptographic authentication.</li>
+          <li><strong>Passwords &amp; platforms:</strong> Core has no password option (see <code>demo/review/</code> and <code>docs/INTEGRATION.md</code>); native substring search has no formal worst-case bound; Windows is untested in CI.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band" id="docs">
+      <div class="wrap">
+        <h2>Documentation, source &amp; machine-readable mirrors</h2>
+        <ul class="link-grid">
+          <li><a href="./demo/"><strong>PDF Review Playground</strong><span>Interactive Offline SVG demo: confirm page 1, trigger OCR, inspect reopenReview</span></a></li>
+          <li><a href="./compare/"><strong>Comparison &amp; FAQ</strong><span>Side-by-side vs. dom-anchor-text-quote, Recogito, and PDF.js with 9 Q&amp;As</span></a></li>
+          <li><a href="https://github.com/phil8-li/open-source-anchor/blob/main/docs/INTEGRATION.md"><strong>Integration guide (SA-15)</strong><span>Storage contract, password handling, CJK character maps, and recovery states</span></a></li>
+          <li><a href="https://github.com/phil8-li/open-source-anchor/blob/main/docs/ARCHITECTURE.md"><strong>Architecture &amp; residual risks</strong><span>Coverage invariants, glyph alignment, and reuse assessment</span></a></li>
+          <li><a href="https://github.com/phil8-li/open-source-anchor/blob/main/pdf.d.ts"><strong>TypeScript API declarations</strong><span>Strict types for core, ./w3c, ./pdf, ./ocr, ./viewer, and ./react</span></a></li>
+          <li><a href="https://github.com/phil8-li/open-source-anchor/issues"><strong>Issues &amp; contributing</strong><span>Report synthetic edge cases or review AGENTS.md contributor contract</span></a></li>
+          <li><a href="./index.md"><strong>Homepage in Markdown</strong><span>Clean plain-text mirror for coding agents and scripts</span></a></li>
+          <li><a href="./llms.txt"><strong>llms.txt index</strong><span>Curated entrypoint list for AI answer engines</span></a></li>
+          <li><a href="./llms-full.txt"><strong>llms-full.txt bundle</strong><span>Single-file Markdown documentation mirror</span></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Open Source Anchor v0.5.0 · MIT License · By <a href="https://www.haoyangli.com">Haoyang (Phil) Li</a> (<a href="https://github.com/phil8-li">phil8-li</a>) · Updated 2026-12-25</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="./index.md">Markdown</a>
+        <a href="./compare/">Compare</a>
+        <a href="./llms.txt">llms.txt</a>
+        <a href="https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE">MIT License</a>
+        <a href="https://github.com/phil8-li/open-source-anchor/blob/main/AGENTS.md">Contributing</a>
+      </nav>
+    </div>
+  </footer>
+
+  <div id="copy-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      var root = document.documentElement;
+      function isDark() {
+        if (root.dataset.theme === 'dark') return true;
+        if (root.dataset.theme === 'light') return false;
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+      function syncTheme() {
+        var dark = isDark();
+        btn.setAttribute('aria-pressed', String(dark));
+        btn.textContent = dark ? 'Light mode' : 'Dark mode';
+      }
+      if (btn) {
+        syncTheme();
+        btn.addEventListener('click', function () {
+          var next = isDark() ? 'light' : 'dark';
+          root.dataset.theme = next;
+          try { localStorage.setItem('osa-theme', next); } catch {}
+          syncTheme();
+        });
+      }
+      var status = document.getElementById('copy-status');
+      document.querySelectorAll('[data-copy]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var target = document.getElementById(el.getAttribute('data-copy'));
+          if (!target || !navigator.clipboard) return;
+          navigator.clipboard.writeText(target.textContent || '').then(function () {
+            var prev = el.textContent;
+            el.textContent = 'Copied';
+            if (status) status.textContent = 'Copied snippet to clipboard.';
+            setTimeout(function () { el.textContent = prev; }, 1600);
+          }).catch(function () {});
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

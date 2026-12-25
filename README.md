@@ -4,6 +4,8 @@ Resolve page-local text references against a versioned source without silently r
 
 Researchers reference an exact passage across revised reports. Technical writers need links to quotations that survive inserted pages without silently adopting a changed sentence.
 
+**Status (2026-12-25):** Version `0.5.0` private review build (`v0.1.0` tagged; SA-01..SA-16 implemented). The package sets `"private": true` and is not published to npm. A static product site lives under `site/` and the Offline SVG demo lives under `demo/` (staged together by `site/stage.mjs` for planned GitHub Pages canonical `https://phil8-li.github.io/open-source-anchor/`, pending Pages enablement).
+
 ## PDF review is not plain-text search
 
 `pdfSource` substitutes empty strings for gaps. Never infer uniqueness from `relocate` on that projection.

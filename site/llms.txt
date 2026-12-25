@@ -1,0 +1,43 @@
+# Open Source Anchor
+
+> Open Source Anchor by Haoyang (Phil) Li (phil8-li) is an open-source, MIT-licensed ESM citation library that resolves page-local text references across revised documents and PDFs in exact Unicode code points without silent fuzzy retargeting, with W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation.
+
+Version 0.5.0 · 150 passing tests · 0 required dependencies (optional peers: pdfjs-dist, react) · MIT License · Author: Haoyang (Phil) Li (https://www.haoyangli.com). Not published to npm (`"private": true`).
+
+Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/open-source-anchor/` (pending GitHub Pages enablement; all docs and the `demo/` playground also run locally from the repository checkout).
+
+## Start here (planned Pages URLs — pending GitHub Pages enablement)
+
+- [Overview in Markdown](https://phil8-li.github.io/open-source-anchor/index.md) *(pending GitHub Pages enablement)*: problem solved, verified tarball install, minimal ESM example, measurements, compatibility, and limitations.
+- [Comparison & FAQ in Markdown](https://phil8-li.github.io/open-source-anchor/compare/index.md) *(pending GitHub Pages enablement)*: honest comparison vs. dom-anchor-text-quote, Recogito, and raw PDF.js plus 9 Q&As.
+- [Complete single-file docs](https://phil8-li.github.io/open-source-anchor/llms-full.txt) *(pending GitHub Pages enablement)*: combined Markdown bundle of overview and comparison/FAQ.
+- [Local and staged playground (pending GitHub Pages enablement)](https://phil8-li.github.io/open-source-anchor/demo/): runs statically in Offline SVG mode with simulated OCR revalidation (local source in `demo/`).
+
+## Verified install (from GitHub source / local tarball)
+
+```sh
+git clone https://github.com/phil8-li/open-source-anchor.git
+cd open-source-anchor
+npm ci
+npm test
+npm pack
+npm install /absolute/path/to/open-source-anchor-0.5.0.tgz
+npm install pdfjs-dist@6.5.438
+```
+
+## Documentation & source
+
+- [README and quick start](https://github.com/phil8-li/open-source-anchor#readme)
+- [About](https://github.com/phil8-li/open-source-anchor/blob/main/docs/ABOUT.md)
+- [Integration guide (SA-15)](https://github.com/phil8-li/open-source-anchor/blob/main/docs/INTEGRATION.md)
+- [Architecture and residual risks](https://github.com/phil8-li/open-source-anchor/blob/main/docs/ARCHITECTURE.md)
+- [Benchmarks and ink measurements](https://github.com/phil8-li/open-source-anchor/blob/main/docs/BENCHMARKS.md)
+- [Requirements](https://github.com/phil8-li/open-source-anchor/blob/main/docs/REQUIREMENTS.md)
+- [Migration guide](https://github.com/phil8-li/open-source-anchor/blob/main/docs/MIGRATION.md)
+- [Testing](https://github.com/phil8-li/open-source-anchor/blob/main/docs/TESTING.md)
+- [Core API declarations](https://github.com/phil8-li/open-source-anchor/blob/main/index.d.ts)
+- [W3C API declarations](https://github.com/phil8-li/open-source-anchor/blob/main/w3c.d.ts)
+- [PDF API declarations](https://github.com/phil8-li/open-source-anchor/blob/main/pdf.d.ts)
+- [Contributor contract (AGENTS.md)](https://github.com/phil8-li/open-source-anchor/blob/main/AGENTS.md)
+- [Third-party notices](https://github.com/phil8-li/open-source-anchor/blob/main/THIRD_PARTY_NOTICES.md)
+- [MIT License](https://github.com/phil8-li/open-source-anchor/blob/main/LICENSE)

@@ -30,14 +30,15 @@ export function isPlainObject(value) {
 export const ownFields = value => (isPlainObject(value) ? Object.assign(Object.create(null), value) : undefined)
 
 // Read only own indexed values, once. Array methods can skip holes and iterators can supply missing values.
-export function denseCopy(value, expectedLength) {
+// Snapshot a record before the next index can reuse it.
+export function denseCopy(value, expectedLength, read) {
   if (!Array.isArray(value)) return null
   const copy = []
   const length = value.length
-  if (expectedLength !== undefined && length !== expectedLength) return null
+  if (!Number.isSafeInteger(length) || length < 0 || (expectedLength !== undefined && length !== expectedLength)) return null
   for (let i = 0; i < length; i++) {
     if (!Object.hasOwn(value, i)) return null
-    copy.push(value[i])
+    copy.push(read ? read(value[i], i) : value[i])
   }
   return copy
 }

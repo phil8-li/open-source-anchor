@@ -53,3 +53,28 @@ test('RangeSelector endpoints can only specify one resource; multi-page needs a 
   assert.equal(unsupported.status, 'unsupported')
   assert.equal(unsupported.lossy, true)
 })
+
+test('span and list validation use the same entries that were read', () => {
+  const span = core.anchorSpan(source, selection)
+  const changingLength = values => {
+    let reads = 0
+    return new Proxy([...values], {get(array, key) {
+      if (key === 'length') return reads++ ? 0 : array.length
+      return array[key]
+    }})
+  }
+  const segments = changingLength([{...span.segments[0], quote: 'Z'}])
+  assert.equal(core.resolveSpan({...span, segments}, source).status, 'conflict')
+  const list = w3c.toSpecificResource(span, source, {resources})
+  const items = changingLength(list.items)
+  assert.deepEqual(w3c.fromSpecificResource({...list, items}, source, {resources}).span, span)
+  const purpose = changingLength([''])
+  assert.throws(() => w3c.fromSpecificResource({...list.items[0], purpose}, source, {resources}), /^Error: invalid selector$/)
+
+  const row = {}
+  const reused = Object.defineProperties([], {
+    0: {get: () => Object.assign(row, span.segments[0])},
+    1: {get: () => Object.assign(row, span.segments[1])},
+  })
+  assert.equal(core.resolveSpan({...span, segments: reused}, source).status, 'verified')
+})

@@ -433,6 +433,13 @@ test('review regression: coordinates past the PDF real-number limit never become
     getPage: async () => ({view, rotate: 0, getTextContent: async () => ({items: list, styles})})})
   const ext = await extractPdf(docWith())
   const withQuad = quad => ({...ext, pages: [{...ext.pages[0], spans: [{...ext.pages[0].spans[0], quad}]}]})
+  const points = ext.pages[0].spans[0].quad
+  const range = {page: 1, start: 0, end: 4}
+  const inherited = Object.setPrototypeOf(Array(8), points)
+  throwsClean(() => highlight(withQuad(inherited), range), 'invalid extraction')
+  const sparse = Array(8)
+  sparse[Symbol.iterator] = () => points.values()
+  throwsClean(() => highlight(withQuad(sparse), range), 'invalid extraction')
   // Before the fix: pdf [Infinity, 0, Infinity, 10] and normalized.x Infinity (null in JSON).
   throwsClean(() => highlight(withQuad([1e306, 0, 1e306 + 10, 0, 1e306 + 10, 10, 1e306, 10]), {page: 1, start: 0, end: 4}),
     'invalid extraction')

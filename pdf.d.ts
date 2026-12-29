@@ -3,7 +3,7 @@ import type {Anchor, RelocateOptions, RelocationReview, RelocationCandidate, Ran
 export type Rotation = 0 | 90 | 180 | 270
 /** Axis-aligned box in PDF user space (unscaled units, origin bottom-left, before /Rotate). */
 export type PdfBox = [x1: number, y1: number, x2: number, y2: number]
-/** Text-direction quad in PDF user space: baseline-side corners first, then the ascent side. */
+/** Eight own, finite coordinates in PDF user space (±3.403e38). Baseline-side corners first, then the ascent side. */
 export type PdfQuad = [blX: number, blY: number, brX: number, brY: number, trX: number, trY: number, tlX: number, tlY: number]
 /** Fractions of the displayed page (after crop and /Rotate), origin top-left. */
 export type NormalizedBox = {x: number; y: number; width: number; height: number}

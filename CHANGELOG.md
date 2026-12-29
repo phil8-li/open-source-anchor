@@ -2,6 +2,8 @@
 
 ## 0.5.0 — private review build
 
+- Fixed: OCR rejects a quad with missing coordinates before accepting the page. Previously the error surfaced only
+  during highlighting. A stored quad with inherited coordinates also fails validation when highlighted.
 - SA-16: `relocatePdf(..., {includeSameRevision: true})` also lists the matches inside the version the quotation came from, and
   `confirmPdfRelocation` accepts them. A passage can be confirmed where it was selected, and again after the reading changed.
 - Fixed: text that a page shows in a form field, a note or a stamp was not reported as missing from the page text, so a match

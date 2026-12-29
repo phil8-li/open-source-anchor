@@ -1,6 +1,7 @@
 // Local adapter only: the host supplies recognition, not a URL or an automatically corrected transcript.
 import {codePointLength, fail, isScore, isText, keysWithin, ownFields} from './internal/text.js'
 import {fingerprint, seal} from './internal/coverage.js'
+import {readQuad} from './internal/glyphs.js'
 import {pdfSource} from './pdf.js'
 
 const reject = () => fail('invalid OCR result')
@@ -29,8 +30,9 @@ function transcribe(map, input, seen) {
       !isScore(confidence) || !['ltr', 'rtl', 'ttb'].includes(dir)) reject()
     last = end
     if (quad !== undefined) {
-      if (!Array.isArray(quad) || quad.length !== 8 || !quad.every(n => Number.isFinite(n) && Math.abs(n) <= 3.403e38)) reject()
-      geometry.push({start, end, dir, quad: [...quad]})
+      const points = readQuad(quad)
+      if (!points) reject()
+      geometry.push({start, end, dir, quad: points})
     }
     return {start, end, confidence}
   })

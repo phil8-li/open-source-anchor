@@ -39,6 +39,27 @@ test('bilingual OCR preserves uncertain text, dates, table columns, amounts and 
   await assert.rejects(createOcrAdapter(async () => { throw Error('private text') })(mixed), /^Error: OCR failed$/)
 })
 
+test('OCR rejects incomplete quads before accepting a page and reads each coordinate once', async () => {
+  const result = quad => ({page: 2, text: 'X', confidence: 1, ambiguities: [],
+    spans: [{start: 0, end: 1, confidence: 1, quad}]})
+  const points = [10, 20, 30, 20, 30, 10, 10, 10]
+  const partial = [...points]
+  delete partial[3]
+  const inherited = Object.setPrototypeOf(Array(8), points)
+  for (const quad of [Array(8), partial, inherited, points.slice(1), [...points, 0],
+    ...[undefined, '1', NaN, Infinity, -3.404e38].map(n => [...points.slice(0, 7), n])]) {
+    throwsClean(() => applyOcrResults(mixed, [result(quad)]), 'invalid OCR result')
+    await assert.rejects(createOcrAdapter(() => result(quad))(mixed), /^Error: OCR failed$/)
+  }
+  const reads = points.map(() => 0)
+  const quad = [...points]
+  points.forEach((n, i) => Object.defineProperty(quad, i, {get: () => ++reads[i] === 1 ? n : NaN}))
+  const map = applyOcrResults(mixed, [result(quad)])
+  assert.deepEqual(reads, Array(8).fill(1))
+  assert.deepEqual(map.pages[1].spans[0].quad, points)
+  assert.equal(highlight(map, {page: 2, start: 0, end: 1}).boxes.length, 1)
+})
+
 test('OCR can reveal a duplicate; invalidations are append-only and do not reactivate prior decisions', () => {
   const complete = applyOcrResults(mixed, [{...bilingualScan, text: 'Synthetic', spans: [], ambiguities: []}])
   const log = new DecisionLog()

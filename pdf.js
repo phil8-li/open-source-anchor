@@ -7,7 +7,7 @@
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
 import {annotationsShowText} from './internal/annotations.js'
-import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
+import {advancesFor, alignRuns, fractions, inRange, readOperators, readQuad} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
@@ -28,13 +28,9 @@ const REASONS = Object.freeze(['noText', 'limit', 'malformedText', 'error'])
 const DIRECTIONS = Object.freeze(['ltr', 'rtl', 'ttb'])
 const DEFAULT_ASCENT = 0.8
 const DEFAULT_DESCENT = -0.2
-// Largest PDF real number (ISO 32000-1, Annex C, Table C.1). A coordinate past it cannot come from a valid PDF, and
-// bounding every input coordinate by it keeps every sum, difference and ratio below finite (no Infinity or NaN).
-const MAX_COORDINATE = 3.403e38
 const IDENTITY_KEYS = new Set(['scope', 'id', 'version'])
 
 const finite = Number.isFinite
-const inRange = value => finite(value) && Math.abs(value) <= MAX_COORDINATE
 /** Round to `places` decimals. Past 2^53 a double has no fraction left, so the value is returned as is (no overflow). */
 const round = (value, places) => {
   const scale = 10 ** places
@@ -332,9 +328,9 @@ function readSpans(spans, length) {
   let previous = 0
   return Array.from(spans, item => {
     const {start, end, dir, quad: rawQuad, advances: rawAdvances} = isRecord(item) ? item : {}
-    const quad = Array.isArray(rawQuad) ? Array.from(rawQuad) : []
+    const quad = readQuad(rawQuad)
     if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length ||
-      !DIRECTIONS.includes(dir) || quad.length !== 8 || !quad.every(inRange)) fail('invalid extraction')
+      !DIRECTIONS.includes(dir) || !quad) fail('invalid extraction')
     previous = end
     return {start, end, dir, quad, advances: advancesFor(rawAdvances, end - start)}
   })

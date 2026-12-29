@@ -110,6 +110,22 @@ export function alignRuns(items, runs) {
   return next === drawn.length ? paired : none
 }
 
+// Largest PDF real number (ISO 32000-1, Annex C). Keep highlight arithmetic finite.
+export const inRange = value => Number.isFinite(value) && Math.abs(value) <= 3.403e38
+
+/** Read the eight coordinates by index. Neither a prototype nor an iterator may fill a hole. */
+export function readQuad(value) {
+  if (!Array.isArray(value) || value.length !== 8) return null
+  const quad = []
+  for (let i = 0; i < 8; i++) {
+    if (!Object.hasOwn(value, i)) return null
+    const n = value[i]
+    if (!inRange(n)) return null
+    quad.push(n)
+  }
+  return quad
+}
+
 export function advancesFor(values, count) {
   if (!Array.isArray(values) || values.length !== count) return null
   const widths = Array.from(values)

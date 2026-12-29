@@ -1,6 +1,9 @@
 // No PDF.js import: use a page proxy owned by the host and the same viewport scale as the overlay.
 import {highlight} from './pdf.js'
 import {fail} from './internal/text.js'
+import {computeReviewState, createReviewViewer as mountReviewViewer, VIEWER_CSS} from './internal/viewer-ui.js'
+
+export {computeReviewState, VIEWER_CSS}
 
 function checkScale(scale) {
   if (!Number.isFinite(scale) || scale <= 0 || scale > 100) fail('invalid scale')
@@ -30,4 +33,8 @@ export async function renderPdfPage(page, canvas, scale = 1) {
     await page.render({canvas, viewport}).promise
     return {width, height}
   } catch { fail('page rendering failed') }
+}
+
+export function createReviewViewer(container, options) {
+  return mountReviewViewer(container, options, {overlayRects, renderPdfPage})
 }

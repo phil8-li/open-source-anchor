@@ -218,3 +218,30 @@ function batches(extraction: PdfExtraction, decisions: readonly PdfConfirmation[
   void [checked, listed, saved, results, reviews, validated, alwaysListed]
 }
 void batches
+
+import {computeReviewState, createReviewViewer, VIEWER_CSS} from 'open-source-anchor/viewer'
+import type {ReviewContainer, ReviewDecision, ReviewState, ReviewViewerHandle} from 'open-source-anchor/viewer'
+function checkViewer(container: ReviewContainer, map: PdfExtraction): void {
+  const identity = {scope: 'demo', id: 'report', version: '2'}
+  const state: ReviewState = computeReviewState({extraction: map, document: identity, quotes: [{id: 'q1', ref}, {id: 'q2', ref: selection}]})
+  const handle: ReviewViewerHandle = createReviewViewer(container, {
+    extraction: map,
+    document: identity,
+    quotes: [{id: 'q1', ref}],
+    theme: 'auto',
+    onConfirm(decision: Extract<ReviewDecision, {type: 'confirmed'}>) { void decision.quoteId },
+    onReject(decision: Extract<ReviewDecision, {type: 'rejected'}>) { void decision.extractionId },
+    onReopen(quoteId: string) { void quoteId },
+    async onRequestOcr(pages: readonly number[]) { void pages; return map },
+  })
+  handle.focusQuote('q1')
+  handle.update({theme: 'dark', decisions: []})
+  // @ts-expect-error viewer handle has no programmatic confirm method
+  handle.confirm()
+  // @ts-expect-error theme is strictly auto | light | dark
+  handle.update({theme: 'sepia'})
+  const css: string = VIEWER_CSS
+  void [state, css]
+  handle.destroy()
+}
+void checkViewer

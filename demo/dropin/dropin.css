@@ -1,0 +1,87 @@
+/* Minimal host page shell around createReviewViewer(). */
+:root {
+  color-scheme: light;
+  --shell-bg: #eef2f2;
+  --shell-ink: #13262b;
+  --shell-muted: #45575c;
+  --shell-bar: #13262b;
+  --shell-bar-ink: #f4f8f8;
+  --shell-link: #095c56;
+  --shell-focus: #2440d8;
+  --shell-code-bg: #dde5e5;
+  --shell-border: #c5d0cf;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(.osa-viewer[data-osa-theme="light"])) {
+    color-scheme: dark;
+    --shell-bg: #090d0f;
+    --shell-ink: #e9f1f3;
+    --shell-muted: #9fb2b8;
+    --shell-bar: #11181c;
+    --shell-bar-ink: #e9f1f3;
+    --shell-link: #6fdcc7;
+    --shell-focus: #7aa2ff;
+    --shell-code-bg: #1b2429;
+    --shell-border: #263238;
+  }
+}
+:root:has(.osa-viewer[data-osa-theme="dark"]),
+:root.dark,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shell-bg: #090d0f;
+  --shell-ink: #e9f1f3;
+  --shell-muted: #9fb2b8;
+  --shell-bar: #11181c;
+  --shell-bar-ink: #e9f1f3;
+  --shell-link: #6fdcc7;
+  --shell-focus: #7aa2ff;
+  --shell-code-bg: #1b2429;
+  --shell-border: #263238;
+}
+:root:has(.osa-viewer[data-osa-theme="light"]) {
+  color-scheme: light;
+  --shell-bg: #eef2f2;
+  --shell-ink: #13262b;
+  --shell-muted: #45575c;
+  --shell-bar: #13262b;
+  --shell-bar-ink: #f4f8f8;
+  --shell-link: #095c56;
+  --shell-focus: #2440d8;
+  --shell-code-bg: #dde5e5;
+  --shell-border: #c5d0cf;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--shell-bg);
+  color: var(--shell-ink);
+  font: 1rem/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.shell-wrap { width: min(78rem, 94%); margin-inline: auto; }
+.shell-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.shell-header { background: var(--shell-bar); color: var(--shell-bar-ink); border-bottom: 1px solid var(--shell-border); }
+.shell-header .shell-row { padding: 0.85rem 0; }
+.shell-brand { font-size: 1rem; letter-spacing: -0.02em; }
+.shell-tag { font-size: 0.82rem; color: #c7d8d7; }
+.shell-main { padding: 1.5rem 0 2rem; flex: 1 0 auto; min-width: 0; }
+.shell-main h1 { margin: 0 0 0.45rem; font-size: clamp(1.45rem, 3.2vw, 2rem); letter-spacing: -0.03em; line-height: 1.2; }
+.shell-lead { margin: 0 0 1.25rem; max-width: 68ch; color: var(--shell-muted); font-size: 0.94rem; }
+.shell-lead code {
+  font: 0.86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--shell-code-bg);
+  color: var(--shell-ink);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+.shell-footer {
+  padding: 1rem 0 1.5rem;
+  border-top: 1px solid var(--shell-border);
+  font-size: 0.82rem;
+  color: var(--shell-muted);
+}
+.shell-footer a { color: var(--shell-link); text-underline-offset: 0.16em; }
+.shell-footer a:focus-visible { outline: 3px solid var(--shell-focus); outline-offset: 2px; }

@@ -219,3 +219,14 @@ export class DecisionLog {
   record(value: PdfConfirmation): void
   evaluate(extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
 }
+
+/** Like resolvePdf for each anchor on one extraction snapshot. A sparse or non-array list throws 'invalid batch'. */
+export function resolvePdfBatch(refs: readonly PdfAnchor[], extraction: PdfExtraction, identity: PdfIdentity): PdfValidation[]
+export function resolvePdfBatch(refs: readonly Anchor[], extraction: PdfExtraction, identity: PdfIdentity): (ResolveResult | NeedsExtraction | PdfValidation)[]
+/** Like relocatePdf for each anchor, with a separate candidate limit for each. */
+export function relocatePdfBatch(refs: readonly Anchor[], extraction: PdfExtraction, identity: PdfIdentity,
+  options: PdfRelocateOptions & {includeSameRevision: true}): PdfReview[]
+export function relocatePdfBatch(refs: readonly Anchor[], extraction: PdfExtraction, identity: PdfIdentity,
+  options?: PdfRelocateOptions): (PdfReview | ReopenReview)[]
+/** Like revalidatePdfConfirmation for each decision. Invalid decisions reopen independently. */
+export function revalidatePdfBatch(decisions: readonly PdfConfirmation[], extraction: PdfExtraction, identity: PdfIdentity): PdfValidation[]

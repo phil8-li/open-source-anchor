@@ -36,3 +36,5 @@ export function resolve(ref, doc) {
 }
 
 export {anchorSpan, resolveSpan} from './internal/span.js'
+
+export {resolveBatch, relocateBatch} from './internal/batch.js'

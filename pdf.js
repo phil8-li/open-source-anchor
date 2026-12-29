@@ -316,7 +316,10 @@ export function resolvePdf(ref, extraction, identity) {
   const gaps = pages.filter(p => p.status !== 'extracted' || uncertain(p)).map(p => p.page)
   const source = sourceOf(pages, identity)
   const at = readAnchor(ref, source)
-  const result = resolve(at, source)
+  return resolveWithGaps(at, source, resolve(at, source), gaps)
+}
+
+function resolveWithGaps(at, source, result, gaps) {
   if (!gaps.length) return result
   if (at.version === source.version) return gaps.includes(at.page) ? {status: 'needsExtraction', pages: [at.page]} : result
   return result.status === 'ambiguous' ? result : {status: 'needsExtraction', pages: gaps}
@@ -407,8 +410,9 @@ function uncertain({ocr, incompleteText}) {
 
 function coverage(input, multipleMatches, found = true) {
   const {map, extractionId} = input
-  const missingPages = map.needsExtraction.slice()
-  const uncertainPages = map.pages.filter(uncertain).map(p => p.page)
+  // The validated map is private to the call; frozen results can share these page inventories.
+  const missingPages = map.needsExtraction
+  const uncertainPages = input.uncertainPages ??= map.pages.filter(uncertain).map(p => p.page)
   const complete = !map.truncated && !missingPages.length && !uncertainPages.length
   return {extractionId, pageCount: map.pageCount, coverage: complete ? 'complete' : 'partial', missingPages, uncertainPages,
     uniquenessProven: complete && found && !multipleMatches, multipleMatches}
@@ -436,6 +440,11 @@ export function relocatePdf(ref, extraction, identity, options) {
   const review = includeSameRevision ? listOccurrences(at, input.source, listing) : relocate(at, input.source, listing)
   const verified = review.status === 'verified'
   const matches = review.status === 'ambiguous' || (verified && multiple(input.source, at.quote))
+  return finishReview(input, at, saved, includeSameRevision, review, matches)
+}
+
+function finishReview(input, at, saved, includeSameRevision, review, matches) {
+  const verified = review.status === 'verified'
   const binding = coverage(input, matches, verified || review.candidates.length > 0)
   if (saved && !includeSameRevision && at.version === input.source.version) {
     const reasons = changes(saved, input, binding)
@@ -453,18 +462,19 @@ export function relocatePdf(ref, extraction, identity, options) {
   return seal({...review, ...binding, candidates})
 }
 
+const samePages = (a, b) => a.length === b.length && a.every((n, i) => n === b[i])
 const reopen = (...reasons) => seal({status: 'reopenReview', reasons: [...new Set(reasons)]})
 function changes(previous, input, binding) {
   const {source, map} = input
   const reasons = []
   if (previous.scope !== source.scope || previous.id !== source.id) return ['wrongDocument']
   if (previous.version !== source.version) reasons.push('sourceRevisionChanged')
-  if (map.truncated || map.pageCount < previous.pageCount || map.pages.some(p => p.reason === 'limit'))
+  if (map.truncated || map.pageCount < previous.pageCount || (input.limited ??= map.pages.some(p => p.reason === 'limit')))
     reasons.push('truncatedPages')
   if (input.inconsistent || previous.extractionId !== binding.extractionId) reasons.push('extractionChanged')
   if (previous.pageCount !== binding.pageCount || previous.coverage !== binding.coverage ||
-    JSON.stringify(previous.uncertainPages) !== JSON.stringify(binding.uncertainPages) ||
-    JSON.stringify(previous.missingPages) !== JSON.stringify(binding.missingPages)) reasons.push('coverageChanged')
+    !samePages(previous.uncertainPages, binding.uncertainPages) ||
+    !samePages(previous.missingPages, binding.missingPages)) reasons.push('coverageChanged')
   if (!previous.multipleMatches && binding.multipleMatches) reasons.push('duplicateQuoteRevealed')
   if (previous.uniquenessProven !== binding.uniquenessProven || previous.multipleMatches !== binding.multipleMatches)
     reasons.push('staleCandidate')
@@ -502,12 +512,18 @@ export function verifyPdfAnchor(value, extraction, identity) {
   try {
     const anchor = readDecisionAnchor(value)
     const input = reviewInput(extraction, identity)
-    const binding = coverage(input, multiple(input.source, anchor.quote))
-    const reasons = changes(anchor, input, binding)
-    if (reasons.includes('wrongDocument')) return reopen(...reasons)
-    if (resolve(anchor, input.source).status !== 'verified') reasons.push('staleCandidate')
-    return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, anchor})
+    const matches = multiple(input.source, anchor.quote)
+    const verified = anchor.scope === input.source.scope && anchor.id === input.source.id &&
+      resolve(anchor, input.source).status === 'verified'
+    return finishVerification(anchor, input, matches, verified)
   } catch { return reopen('staleCandidate') }
+}
+
+function finishVerification(anchor, input, matches, verified) {
+  const binding = coverage(input, matches)
+  const reasons = changes(anchor, input, binding)
+  if (!verified && !reasons.includes('wrongDocument')) reasons.push('staleCandidate')
+  return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, anchor})
 }
 
 export const evaluateConfirmationStatus = revalidatePdfConfirmation
@@ -533,4 +549,21 @@ export class DecisionLog {
       decisionId: last.decision.anchor.decisionId, result}))
     return result
   }
+}
+
+// Keep extraction, coverage and decision rules shared with the single-anchor entry points.
+import {pdfChecks, reviews} from './internal/batch.js'
+const batch = {rules: REVIEW_RULES, defaults: REVIEW_DEFAULTS, readExtraction, sourceOf, uncertain, reopen,
+  finishReview, finishVerification, resolveWithGaps}
+
+export function resolvePdfBatch(refs, extraction, identity) {
+  return pdfChecks(refs, extraction, identity, batch, false)
+}
+
+export function relocatePdfBatch(refs, extraction, identity, options) {
+  return reviews(refs, reviewInput(extraction, identity), options, batch)
+}
+
+export function revalidatePdfBatch(decisions, extraction, identity) {
+  return pdfChecks(decisions, extraction, identity, batch, true)
 }

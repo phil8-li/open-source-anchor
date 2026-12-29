@@ -71,3 +71,8 @@ export type SpanBoundary = {page: number; offset: number}
 export type AnchorSpan = Readonly<Omit<Source, 'pages'> & {segments: readonly Anchor[]}>
 export function anchorSpan(doc: Source, range: {start: SpanBoundary; end: SpanBoundary}): AnchorSpan
 export function resolveSpan(span: AnchorSpan, doc: Source): {status: 'verified' | 'conflict' | 'reviewRequired'}
+
+/** Like resolve for each anchor, in order, on one source snapshot. A sparse or non-array list throws 'invalid batch'. */
+export function resolveBatch(refs: readonly Anchor[], doc: Source): ResolveResult[]
+/** Like relocate for each anchor, with independent results and a per-anchor candidate limit. */
+export function relocateBatch(refs: readonly Anchor[], doc: Source, options?: RelocateOptions): RelocationReview[]

@@ -43,7 +43,7 @@
 
 See [migration](docs/MIGRATION.md) for the one changed assertion.
 
-## 0.3.0 — on main
+## 0.3.0
 
 - SA-08: extraction-bound PDF choices, independent coverage and uniqueness, explicit selection and revalidation.
 - SA-09: glyph-aware highlights, flagged uniform fallback, UserUnit scaling and optional grapheme-safe export.

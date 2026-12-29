@@ -1,7 +1,7 @@
 # Engineering handoff
 
-Version 0.5.0 is private, for review only. `main` (`f365f85`, 0.3.0) includes SA-01..14; its push workflow passed on
-ubuntu-latest on 2026-12-23. SA-15 (0.4.0) and SA-16 (0.5.0) are on branches in review, SA-16 on top of SA-15. Do not rewrite or add tags. Start with [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md),
+`main` contains SA-01..16 in version 0.5.0, a private review build. Do not rewrite or add tags.
+Start with [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md),
 [migration](MIGRATION.md) and [verification](TESTING.md).
 
 Reproduce SA-08: capture `[0,9)` of “Synthetic field report” on page 1 of v1. In v2 the second page is a scan.

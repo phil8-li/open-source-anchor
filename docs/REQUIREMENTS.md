@@ -117,7 +117,7 @@ No invented version label.
 
 ## Requirement-to-test matrix
 
-`npm test` runs 150 tests in 13 files. All pass on Node.js 22.12.0, 22.23.5 and 24.22.3 (macOS arm64). For 0.3.0, CI passed on
+`npm test` runs 151 tests in 13 files. The previous suite of 150 tests passed on Node.js 22.12.0, 22.23.5 and 24.22.3 (macOS arm64). For 0.3.0, CI passed on
 ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same steps for 0.5.0 and runs when the branch is pushed.
 
 | ID | Status | Tests (file: test names) |
@@ -131,7 +131,7 @@ ubuntu-latest with Node.js 22.12.0, 22 and 24 on 2026-12-23. CI has the same ste
 | SA-07 | Baseline | test/relocation.test.js (14): *ambiguous case written first: two exact copies are listed for review, never chosen*, *a single exact match stays a candidate with deterministic code point offsets*, *surrounding text appears only when requested and stays within maxContextChars code points*, *candidate lists are bounded and truncation is explicit*, *same revision never relocates: verified or conflict, no candidates*, *confirmation is a separate explicit step that re-verifies the exact text*, *a score or a forged verified flag never upgrades a candidate*, *confirmation is rejected after a second revision*, *mismatched coordinates, quote, scope, context or source anchor are rejected without leaking data*, *malformed options and anchors are rejected before any output*, *inputs stay frozen and unchanged; results do not alias them*, *property: relocation agrees with resolve and a brute-force code point oracle (seeded, 300 cases)*. Review regressions: *returned context is all four fields or none*, *inherited fields never pass confirmation, and each field is read once* |
 | SA-08, SA-12 | Pass | test/coverage.test.js (9), test/ocr.test.js: *OCR can reveal a duplicate; invalidations are append-only and do not reactivate prior decisions*, *an OCR confidence change alone invalidates a complete decision even with identical text* |
 | SA-09, SA-13 | Pass | test/glyph.test.js (4), test/layout.test.js: *a vertical run is centered on its origin…*, *every cell of a mixed Chinese and English table…*, *letter spacing and merged runs still decline precision…*, *painted ink of single characters stays inside its highlight…*, *what an annotation draws does not change how exact the highlights…* |
-| SA-10 | Pass | test/ocr.test.js (5) |
+| SA-10 | Pass | test/ocr.test.js (6), including rejection of incomplete quads before a page is accepted |
 | SA-11 | Pass | test/span.test.js (3) |
 | SA-14 | Pass, in a browser | `scripts/review-check.mjs`: *playground*, *playground-svg* |
 | SA-16 | Pass | test/same-revision.test.js (8) |

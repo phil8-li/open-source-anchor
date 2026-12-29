@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import entity from './entity.json' with { type: 'json' }
 
 export const siteFiles = [
@@ -20,21 +22,11 @@ export const siteFiles = [
 
 export const rootFiles = [
   'LICENSE',
-  'index.js',
-  'relocation.js',
-  'w3c.js',
-  'pdf.js',
-  'ocr.js',
-  'viewer.js',
-  'internal/annotations.js',
-  'internal/coverage.js',
-  'internal/glyphs.js',
-  'internal/span.js',
-  'internal/text.js',
-  'fixtures/synthetic-pdf.js',
   'demo/index.html',
-  'demo/example.js',
-  'demo/app.js',
+  ...JSON.parse(execFileSync(process.execPath, [
+    '--experimental-vm-modules', '--no-warnings', join(import.meta.dirname, 'module-graph.mjs'),
+    'demo/app.js', 'w3c.js',
+  ], {encoding: 'utf8'})),
   'demo/style.css',
   'demo/assets/palette.css',
   'demo/assets/tokens.css',
@@ -132,7 +124,7 @@ export function stageDemoExample(js) {
   return js.replaceAll("fetch('/demo/peer.json')", "fetch('./peer.json')")
 }
 
-if (import.meta.main) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const target = resolve(process.argv[2] || '.site')
   mkdirSync(target, { recursive: true })
   if (readdirSync(target).length) throw new Error('Choose an empty destination for the Pages build')

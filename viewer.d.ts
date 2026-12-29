@@ -14,9 +14,10 @@ export function renderPdfPage<Canvas extends {width: number; height: number; get
   }, canvas: Canvas, scale?: number): Promise<PdfPageSize>
 
 export type ReviewQuote = {id: string; ref: Anchor | AnchorSpan; label?: string; originExtraction?: PdfExtraction}
+/* Preserve ref on new decisions. Rejections without it reopen. Legacy confirmations retain only the target. */
 export type ReviewDecision =
-  | {quoteId: string; type: 'confirmed'; decision: PdfConfirmation | PdfReflowConfirmation}
-  | {quoteId: string; type: 'rejected'; version: string; extractionId: string}
+  | {quoteId: string; ref?: Anchor | AnchorSpan; type: 'confirmed'; decision: PdfConfirmation | PdfReflowConfirmation}
+  | {quoteId: string; ref?: Anchor | AnchorSpan; type: 'rejected'; version: string; extractionId: string}
 export type ReviewMatch = {key: string; ranges: readonly Range[]} & (
   {kind: 'exact'; candidate: PdfCandidate} | {kind: 'reflow'; suggestion: PdfReflowSuggestion})
 export type ReviewItem = {
@@ -47,6 +48,7 @@ export type ReviewViewerOptions = Omit<ReviewInput, 'extraction'> & {
   pdf?: Uint8Array
   pdfjs?: PdfJsLike
   pdfDocument?: PdfDocumentLike
+  /** Applies to this source only. Supply again when replacing the source. */
   renderPage?: (page: number, canvas: ReviewCanvas, scale: number) => Promise<{width: number; height: number}>
   theme?: 'auto' | 'light' | 'dark'
   scale?: number
@@ -59,6 +61,7 @@ export type ReviewViewerOptions = Omit<ReviewInput, 'extraction'> & {
 export type ReviewViewerHandle = {
   readonly ready: Promise<void>
   getState(): ReviewState | null
+  /** Unchanged extraction objects retain OCR and navigation. Resupply the source and callbacks on identity changes. */
   update(changes: Partial<ReviewViewerOptions>): void
   focusQuote(id: string): void
   destroy(): void

@@ -13,10 +13,10 @@ consumer, [benchmarks](BENCHMARKS.md) and keyboard/mobile behavior. No version t
 
 ## Open work
 
-- Measure complex shaping, ligatures, adjusted letter spacing and right-to-left ink. They still use the approximate split.
-- Vertical text with its own origin table (`/W2`) and rotated Latin inside vertical lines.
+- Measure complex shaping, split ligatures and mixed-direction runs beyond the supported glyph cells.
+- Rotated Latin inside vertical lines.
 - Read the text of form fields and notes instead of only reporting that it was not read.
-- Offer a separate search that ignores line breaks. It must stay a suggestion, never a proof.
+- Extend reflow evaluation to additional layouts. Matches remain suggestions.
 - Detect text lost when PDF.js repairs a damaged page without a report.
 - Review with real screen readers, native Safari, and Firefox on macOS and Windows.
 

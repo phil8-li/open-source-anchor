@@ -3,17 +3,28 @@
 Use a batch when several anchors name the same document and you have one current revision. The results follow input order, including duplicates. A candidate in another revision is still a suggestion, not a confirmed occurrence.
 
 ```js
-import {resolveBatch, relocateBatch} from 'open-source-anchor'
-import {resolvePdfBatch, relocatePdfBatch, revalidatePdfBatch} from 'open-source-anchor/pdf'
+import {anchor, resolveBatch, relocateBatch} from 'open-source-anchor'
+import {extractPdf, resolvePdfBatch, relocatePdfBatch, revalidatePdfBatch} from 'open-source-anchor/pdf'
 
-// refs: anchors from this document, possibly from different revisions.
+const identity = {scope: 'notes', id: 'weather', version: '2'}
+const original = {...identity, version: '1', pages: ['Rain and sun']}
+const refs = [anchor(original, {page: 1, start: 0, end: 4}), anchor(original, {page: 1, start: 9, end: 12})]
+const source = {...identity, pages: ['Today: Rain and sun']}
 const statuses = resolveBatch(refs, source)
 const reviews = relocateBatch(refs, source, {includeContext: true, maxCandidates: 3})
 
 // Keep the extraction when checking a PDF. A plain source cannot describe unread pages.
+// A synthetic one-page reader stands in for an open PDF.js document.
+const extraction = await extractPdf({numPages: 1, getPage: async () => ({
+  view: [0, 0, 300, 200],
+  getTextContent: async () => ({items: [{str: source.pages[0], width: 110, height: 12,
+    transform: [12, 0, 0, 12, 20, 150]}]}),
+})})
+const decisions = [] // Supply full confirmations saved after a person chose each occurrence.
 const checks = resolvePdfBatch(refs, extraction, identity)
 const choices = relocatePdfBatch(refs, extraction, identity, {includeSameRevision: true})
 const validations = revalidatePdfBatch(decisions, extraction, identity)
+console.log(statuses.map(result => result.status), checks.map(result => result.status))
 ```
 
 Each result has the same fields as the corresponding single call. Limits apply to **each** quote, not to the batch as a whole. Overlapping matches count. The array of results is new; core results can be edited independently. PDF results are frozen. Confirmation is still individual and requires a human choice. Keep the entire confirmation for `revalidatePdfBatch`. A broken extraction reopens saved decisions; ordinary anchors still require valid inputs.

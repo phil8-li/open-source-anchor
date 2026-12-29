@@ -372,7 +372,7 @@ export function highlight(extraction, range) {
     const e = Math.min(end, span.end)
     if (s >= e) continue
     const n = span.end - span.start
-    const {f0, f1, low, high, precisionReason} = fractions(span, n, s - span.start, e - span.start, map.text)
+    const {f0, f1, low, high, precisionReason: reason} = fractions(span, n, s - span.start, e - span.start, map.text)
     const [blx, bly, brx, bry, trx, try_, tlx, tly] = span.quad
     const lerp = (p, q, t) => p + (q - p) * t
     const point = (t, shift) => [lerp(lerp(blx, brx, t), lerp(tlx, trx, t), shift),
@@ -388,6 +388,8 @@ export function highlight(extraction, range) {
       x: round(Math.min(...vx) / width, 6), y: round(Math.min(...vy) / height, 6),
       width: round((Math.max(...vx) - Math.min(...vx)) / width, 6), height: round((Math.max(...vy) - Math.min(...vy)) / height, 6),
     }
+    const empty = pdf[0] === pdf[2] || pdf[1] === pdf[3] || !normalized.width || !normalized.height
+    const precisionReason = reason ?? (empty ? 'no-glyph-data' : undefined)
     const inside = pdf[0] >= view[0] && pdf[1] >= view[1] && pdf[2] <= view[2] && pdf[3] <= view[3]
     const apart = pdf[2] <= view[0] || pdf[0] >= view[2] || pdf[3] <= view[1] || pdf[1] >= view[3]
     boxes.push({start: s, end: e, pdf, normalized, geometryPrecision: precisionReason ? 'uniform-fallback' : 'glyph',

@@ -53,7 +53,7 @@ const decision = confirmPdfRelocation(ref, extraction, identity, chosen, {humanS
 
 The review is always `candidate`, `ambiguous`, `missing` or `needsExtraction`, with the same coverage fields as for another
 version. The list holds at most `maxCandidates` places (10 unless you set it, at most 1000). If `truncated` is true, the
-selected place can be missing from it. The [packed example](../example.mjs) runs these steps, with a copy on a page that is read later.
+selected place can be missing from it. The [packed example](../example.mjs) lists matches before and after a second page reveals a copy. Confirmation requires a selection.
 
 The example page does not do this. Its record follows one quotation into other versions, one record for each document. To open
 the version the quotation came from would replace the newer document in that record and end its decision, so `open` answers

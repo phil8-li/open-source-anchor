@@ -1,10 +1,10 @@
-// Tests for Goal 2: computeReviewState, createReviewViewer, VIEWER_CSS and SSR safety.
+// Tests for computeReviewState, createReviewViewer, VIEWER_CSS and SSR safety.
 // Runs in plain Node without a DOM library or optional peers (pdfjs-dist / react).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {anchor, anchorSpan} from '../index.js'
-import {confirmPdfRelocation, extractPdf, relocatePdf} from '../pdf.js'
+import {confirmPdfRelocation, extractPdf, pdfSource, relocatePdf} from '../pdf.js'
 import {applyOcrResults} from '../ocr.js'
 import {computeReviewState, createReviewViewer, VIEWER_CSS} from '../viewer.js'
 import {computeReviewStateWith, createReviewViewerWith} from '../internal/viewer-ui.js'
@@ -375,7 +375,7 @@ test('computeReviewState: confirmation stays valid then reopens on OCR duplicate
   assert.equal(confirmed.status, 'confirmed')
   const decisions = [
     {quoteId: 'q1', type: 'confirmed', decision: confirmed},
-    {quoteId: 'q2', type: 'rejected', version: identity.version, extractionId: partial.extractionId},
+    {quoteId: 'q2', ref: a2, type: 'rejected', version: identity.version, extractionId: partial.extractionId},
   ]
   const s1 = computeReviewState({extraction: partial, document: identity, quotes: [{id: 'q1', ref: a1}, {id: 'q2', ref: a2}], decisions})
   assert.equal(s1.items[0].status, 'confirmed')
@@ -762,4 +762,476 @@ test('viewer + real PDF reflow: live relocatePdfReflow, human confirmation and r
   await h.ready
   assert.equal(h.getState().items[0].status, 'reopened')
   h.destroy()
+})
+
+async function savedReview() {
+  const extraction = await extractPdf(makeDoc([{text: Q1}]))
+  const choice = relocatePdf(a1, extraction, identity).candidates[0]
+  const decision = confirmPdfRelocation(a1, extraction, identity, choice, {humanSelected: true})
+  return {extraction, document: identity, quotes: [{id: 'q', ref: a1}],
+    decisions: [{quoteId: 'q', type: 'confirmed', decision: JSON.parse(JSON.stringify(decision))}]}
+}
+
+test('confirmation follows the quote', async () => {
+  const input = await savedReview()
+  input.quotes[0].ref = a2
+  const [item] = computeReviewState(input).items
+  assert.deepEqual([item.matches.length, item.status], [0, 'reopened'])
+})
+
+test('rejection follows the original range', async () => {
+  const {doc} = createFakeDom()
+  const container = doc.createElement('div')
+  const {extraction, document, quotes} = await savedReview()
+  let saved
+  const h = createReviewViewer(container, {extraction, document, quotes, onReject: d => { saved = d }})
+  await h.ready
+  container.querySelector('.osa-btn-reject').click()
+  h.update({quotes: [{id: 'q', ref: {...a1, page: 2}}], decisions: [JSON.parse(JSON.stringify(saved))]})
+  assert.equal(h.getState().items[0].status, 'reopened')
+  h.destroy()
+})
+
+test('one quote snapshot', async () => {
+  const extraction = await extractPdf(makeDoc([{text: 'cat'}]))
+  let reads = 0
+  const ref = {...a1, end: 3, get quote() { return ++reads <= 2 ? 'dog' : 'cat' }}
+  const [item] = computeReviewState({extraction, document: identity, quotes: [{id: 'q', ref}]}).items
+  assert.deepEqual([reads, item.label, item.matches.length], [1, 'dog', 0])
+})
+
+test('decisions stay caller-owned', async () => {
+  const input = await savedReview()
+  const state = computeReviewState(input)
+  assert.equal(Object.isFrozen(input.decisions[0].decision.anchor), false)
+  assert.ok(Object.isFrozen(state.items[0].decision.decision.anchor))
+})
+
+test('cyclic decisions fail cleanly', async () => {
+  const input = await savedReview()
+  const {decision} = input.decisions[0]
+  decision.loop = decision
+  throwsClean(() => computeReviewState(input), 'invalid decisions')
+})
+
+test('PDF bytes replace extraction', async () => {
+  const {doc} = createFakeDom()
+  const h = createReviewViewer(doc.createElement('div'), {extraction: await sampleExtraction(),
+    document: identity, quotes: [{id: 'q', ref: a1}]})
+  await h.ready
+  const pdfjs = {getDocument: () => ({promise: Promise.resolve(makeDoc([{text: Q2}]))})}
+  h.update({pdf: new Uint8Array([1]), pdfjs, document: {...identity, version: '3'}})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([h.getState().pageCount, h.getState().items[0].status], [1, 'missing'])
+  h.destroy()
+})
+
+test('OCR resets on source change', async () => {
+  const {doc} = createFakeDom()
+  const container = doc.createElement('div')
+  let calls = 0
+  const pending = Promise.withResolvers()
+  const h = createReviewViewer(container, {extraction: await sampleExtraction(), document: identity,
+    quotes: [{id: 'q', ref: a1}], onRequestOcr() { calls++; return pending.promise }})
+  await h.ready
+  container.querySelector('.osa-ocr-btn').click()
+  h.update({extraction: await sampleExtraction()})
+  container.querySelector('.osa-ocr-btn').click()
+  pending.resolve()
+  assert.equal(calls, 2)
+  h.destroy()
+})
+
+test('one page text snapshot', async () => {
+  const input = await savedReview()
+  input.decisions[0].ref = a1
+  const [page] = input.extraction.pages
+  let reads = 0
+  input.extraction = {...input.extraction, pages: [{...page, get text() { reads++; return page.text }}]}
+  assert.equal(computeReviewState(input).items[0].status, 'confirmed')
+  assert.equal(reads, 1)
+  reads = 0
+  input.quotes[0].originExtraction = input.extraction
+  input.extraction = await extractPdf(makeDoc([{text: Q1}]))
+  computeReviewState(input)
+  assert.equal(reads, 1)
+})
+
+const samples = ['oak', '🌊', 'A B', 'café', 'e\u0301', '42', 'x-y', 'Δ', 'two words', 'a.b!']
+
+async function legacyCase(text, i) {
+  const prefix = '🌍'.repeat(i)
+  const extraction = await extractPdf(makeDoc([{text: prefix + text}, {text}]))
+  const ref = anchor(pdfSource(extraction, identity), {page: 1, start: i, end: i + Array.from(text).length})
+  const choice = relocatePdf(ref, extraction, identity, {includeSameRevision: true}).candidates[0]
+  const decision = confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})
+  const status = (entry, patch = {}) => computeReviewState({extraction, document: identity,
+    quotes: [{id: 'q', ref: {...ref, ...patch}}], decisions: [{quoteId: 'q', ...entry}]}).items[0].status
+  return {status, ref, confirmation: {type: 'confirmed', decision},
+    rejection: {type: 'rejected', version: identity.version, extractionId: extraction.extractionId}}
+}
+
+test('rejection requires a stored reference even at the original position', async () => {
+  for (const [i, text] of samples.entries()) {
+    const {status, rejection, ref} = await legacyCase(text, i)
+    assert.equal(status({...rejection, ref}), 'rejected')
+    assert.equal(status(rejection), 'reopened')
+    assert.equal(status(rejection, {quote: 'z'.repeat(ref.end - i)}), 'reopened')
+    assert.equal(status(rejection, {version: 'old'}), 'reopened')
+    assert.equal(status(rejection, {page: 3}), 'reopened')
+    assert.equal(status(rejection, {start: i + 1, end: ref.end + 1}), 'reopened')
+  }
+})
+
+test('exact confirmation checks known origin and same-revision range', async () => {
+  for (const [i, text] of samples.entries()) {
+    const {status, confirmation, ref} = await legacyCase(text, i)
+    assert.equal(status(confirmation), 'confirmed')
+    assert.equal(status({...confirmation, ref}, {version: 'old'}), 'reopened')
+    assert.equal(status(confirmation, {version: 'old'}), 'confirmed')
+    for (const patch of [{page: 2}, {start: i + 1, end: ref.end + 1}]) {
+      assert.equal(status(confirmation, patch), 'reopened')
+    }
+  }
+})
+
+test('renderer follows its source', async () => {
+  for (const [i, text] of samples.entries()) {
+    const {doc} = createFakeDom()
+    const container = doc.createElement('div')
+    const calls = []
+    const h = createReviewViewer(container, {extraction: await sampleExtraction(), document: identity,
+      quotes: [{id: 'q', ref: a1}], renderPage: async () => calls.push('old')})
+    await h.ready
+    h.update({scale: 3})
+    await new Promise(resolve => setImmediate(resolve))
+    assert.ok(calls.includes('old'))
+    calls.length = 0
+    const pdfDocument = makeDoc([{text}])
+    const source = [{extraction: await extractPdf(pdfDocument)}, {pdfDocument},
+      {pdf: new Uint8Array([i + 1]), pdfjs: {getDocument: () => ({promise: Promise.resolve(pdfDocument)})}}][i % 3]
+    if (i % 2) source.renderPage = async () => calls.push('new')
+    h.update(source)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(container.querySelector('.osa-page-text-body').textContent, text)
+    assert.deepEqual([...new Set(calls)], i % 2 ? ['new'] : [])
+    h.destroy()
+  }
+})
+
+test('plain geometry stays fixed after mount', async () => {
+  for (const [i, text] of samples.entries()) {
+    const {doc} = createFakeDom()
+    const container = doc.createElement('div')
+    const extraction = structuredClone(await extractPdf(makeDoc([{text}])))
+    const h = createReviewViewer(container, {extraction, document: identity, quotes: [{id: 'q', ref: a1}]})
+    await h.ready
+    const x = () => container.querySelector('.osa-svg-text').getAttribute('x')
+    assert.equal(x(), '20.00')
+    extraction.pages[0].spans[0].quad[0] += i + 1
+    h.update({theme: 'dark'})
+    assert.equal(x(), '20.00')
+    h.destroy()
+  }
+})
+
+test('unreadable extraction clears the review and reports a fixed error', async () => {
+  const good = await sampleExtraction()
+  for (const key of ['size', 'text', 'spans', 'view', 'ocr', 'page', 'label', 'rotation', 'status', 'userUnit']) {
+    const {doc} = createFakeDom()
+    const container = doc.createElement('div')
+    const h = createReviewViewer(container, {extraction: good, document: identity, quotes: [{id: 'q', ref: a1}]})
+    await h.ready
+    assert.ok(container.textContent.includes(Q1))
+    const extraction = structuredClone(good)
+    Object.defineProperty(extraction.pages[0], key, {get() { throw Error('caller detail') }})
+    throwsClean(() => computeReviewState({extraction, document: identity, quotes: []}), 'invalid extraction')
+    h.update({extraction})
+    assert.equal(h.getState(), null)
+    const error = container.querySelector('.osa-error')
+    assert.equal(error.hidden, false)
+    assert.equal(error.textContent, 'Could not prepare review (invalid extraction).')
+    assert.ok(!container.textContent.includes(Q1) && !container.textContent.includes('caller detail'))
+    h.update({extraction: good})
+    assert.ok(h.getState())
+    h.destroy()
+  }
+})
+
+test('viewer and PDF source reject arrays as records', async () => {
+  for (const text of samples) {
+    const good = await extractPdf(makeDoc([{text}]))
+    const review = extraction => computeReviewState({extraction, document: identity, quotes: []})
+    assert.equal(review(good).pageCount, 1)
+    for (const bad of [Object.assign([], good), {...good, pages: [Object.assign([], good.pages[0])]}]) {
+      throwsClean(() => pdfSource(bad, identity), 'invalid extraction')
+      throwsClean(() => review(bad), 'invalid extraction')
+    }
+  }
+})
+
+test('OCR records keep the same array checks as PDF source', async () => {
+  const scanned = await sampleExtraction()
+  for (const text of samples) {
+    const good = applyOcrResults(scanned, [ocrPage2(text)])
+    const review = extraction => computeReviewState({extraction, document: identity, quotes: []})
+    assert.equal(review(good).coverage, 'complete')
+    for (const field of ['ocr', 'span']) {
+      const bad = structuredClone(good)
+      const page = bad.pages[1]
+      if (field === 'ocr') page.ocr = Object.assign([], page.ocr)
+      else page.ocr.spans[0] = Object.assign([], page.ocr.spans[0])
+      throwsClean(() => pdfSource(bad, identity), 'invalid extraction')
+      throwsClean(() => review(bad), 'invalid extraction')
+    }
+  }
+})
+
+test('replacement geometry is copied before the previous PDF closes', async () => {
+  for (const text of samples) {
+    const {doc} = createFakeDom()
+    const container = doc.createElement('div')
+    const closing = Promise.withResolvers()
+    const pdfjs = {getDocument: () => ({promise: Promise.resolve(makeDoc([{text: Q1}])), destroy: () => closing.promise})}
+    const h = createReviewViewer(container, {pdf: new Uint8Array([1]), pdfjs, document: identity, quotes: []})
+    await h.ready
+    const extraction = await extractPdf(makeDoc([{text}]))
+    h.update({extraction})
+    extraction.pages[0].spans[0].quad[0] += 10
+    closing.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(container.querySelector('.osa-svg-text').getAttribute('x'), '20.00')
+    h.destroy()
+  }
+})
+
+test('a reused quote ID cannot establish a legacy rejection', async () => {
+  const results = []
+  for (const [i, text] of samples.entries()) {
+    const page = 'cat ' + text
+    const extraction = await extractPdf(makeDoc([{text: page}]))
+    const source = pdfSource(extraction, identity)
+    const original = anchor(source, {page: 1, start: 0, end: 3})
+    const replacement = anchor(source, {page: 1, start: 4, end: Array.from(page).length})
+    const id = 'q' + i
+    const record = {quoteId: id, type: 'rejected', version: identity.version, extractionId: extraction.extractionId}
+    const status = (ref, decision) => computeReviewState({document: identity, extraction,
+      quotes: [{id, ref}], decisions: [decision]}).items[0].status
+    results.push(status(replacement, record))
+    assert.equal(status(original, {...record, ref: original}), 'rejected')
+    assert.equal(status(replacement, {...record, ref: original}), 'reopened')
+  }
+  assert.deepEqual(results, samples.map(() => 'reopened'))
+})
+
+test('legacy confirmations survive relocation across revisions', async () => {
+  const results = []
+  for (const [i, text] of samples.entries()) {
+    const ref = anchor({...v1, pages: [text]}, {page: 1, start: 0, end: Array.from(text).length})
+    const extraction = await extractPdf(makeDoc([{text: 'cover'}, {text: 'x'.repeat(i) + text}]))
+    const choice = relocatePdf(ref, extraction, identity).candidates[0]
+    const decision = confirmPdfRelocation(ref, extraction, identity, choice, {humanSelected: true})
+    const decisions = JSON.parse(JSON.stringify([{quoteId: 'q', type: 'confirmed', decision}]))
+    const status = ref => computeReviewState({document: identity, extraction, decisions, quotes: [{id: 'q', ref}]}).items[0].status
+    results.push(status(ref))
+    assert.equal(status({...ref, quote: 'z'.repeat(ref.end)}), 'reopened')
+  }
+  assert.deepEqual(results, samples.map(() => 'confirmed'))
+})
+
+test('explicit extraction updates reread reused objects', async () => {
+  const results = []
+  for (const [i, text] of samples.entries()) {
+    const container = createFakeDom().doc.createElement('div')
+    const extraction = {...await extractPdf(makeDoc([{text: 'old' + i}]))}
+    const h = createReviewViewer(container, {document: identity, extraction, quotes: []})
+    await h.ready
+    const body = container.querySelector('.osa-page-text-body')
+    Object.assign(extraction, await extractPdf(makeDoc([{text}])))
+    assert.equal(body.textContent, 'old' + i)
+    h.update({extraction, document: {...identity, id: 'next' + i}})
+    results.push(body.textContent)
+    h.update({extraction: await extractPdf(makeDoc([{text: 'fresh'}]))})
+    assert.equal(body.textContent, 'fresh')
+    h.destroy()
+  }
+  assert.deepEqual(results, samples)
+})
+
+test('OCR belongs to the current document', async () => {
+  const results = []
+  for (const [i, text] of samples.entries()) {
+    const container = createFakeDom().doc.createElement('div')
+    const old = await extractPdf(makeDoc([{text: 'old'}]))
+    const extraction = await extractPdf(makeDoc([{text}, {text: ''}]))
+    const h = createReviewViewer(container, {document: identity, extraction: old, quotes: [], onRequestOcr: async () => old})
+    await h.ready
+    h.update({document: {...identity, id: 'new' + i}, extraction})
+    container.querySelector('.osa-ocr-btn').click()
+    await new Promise(resolve => setImmediate(resolve))
+    results.push(h.getState().coverage)
+    let calls = 0
+    h.update({extraction: {...extraction}, onRequestOcr: () => { calls++ }})
+    container.querySelector('.osa-ocr-btn').click()
+    assert.equal(calls, 1)
+    h.destroy()
+  }
+  assert.deepEqual(results, samples.map(() => 'partial'))
+})
+
+// Run the mounted wrapper's effects with persistent refs, without a React peer or browser.
+async function mountedWrapper(container) {
+  const source = readFileSync(new URL('../react.js', import.meta.url), 'utf8')
+    .replace("from './viewer.js'", "from '" + new URL('../viewer.js', import.meta.url) + "'")
+    .replace(/^import .* from 'react'$/m, `
+      const refs = [], effects = []
+      let cursor, mounted = false
+      const useState = () => [true, () => {}]
+      const useRef = current => refs[cursor++] ??= {current}
+      const useEffect = (effect, deps) => { if (!deps || !mounted) effects.push(effect) }
+      const createElement = (_, props) => props.ref
+      export function render(props, container) {
+        cursor = 0
+        ReviewViewer(props).current = container
+        mounted = true
+        return effects.splice(0).map(effect => effect()).find(Boolean)
+      }`)
+  const {render} = await import('data:text/javascript,' + encodeURIComponent(source) + '#' + wrapperId++)
+  return props => render(props, container)
+}
+let wrapperId = 0
+
+test('React clears omitted host callbacks on rerender', async () => {
+  const calls = []
+  for (const [i, text] of samples.entries()) {
+    const {doc, FakeEvent} = createFakeDom()
+    const container = doc.createElement('div')
+    const render = await mountedWrapper(container)
+    const next = {...identity, id: 'next' + i}
+    const extraction = await extractPdf(makeDoc([{text}, {text: ''}]))
+    const ref = anchor(pdfSource(extraction, next), {page: 1, start: 0, end: Array.from(text).length})
+    const props = {document: next, extraction, quotes: [{id: text, ref}]}
+    const callbacks = {onReject: () => calls.push('reject'), onRequestOcr: () => calls.push('ocr'),
+      onReopen: () => calls.push('reopen'), onConfirm: () => calls.push('confirm')}
+    const destroy = render({...props, document: identity, quotes: [], ...callbacks})
+    render(props)
+    container.querySelector('.osa-btn-reject').click()
+    container.querySelector('.osa-btn-reopen').click()
+    container.querySelector('.osa-ocr-btn').click()
+    let currentCalls = 0
+    render({...props, ...callbacks, onReject: () => { currentCalls++ }})
+    container.querySelector('.osa-btn-reject').click()
+    assert.equal(currentCalls, 1)
+    render(props)
+    container.querySelector('.osa-btn-reopen').click()
+    const radio = container.querySelector('.osa-match-radio')
+    radio.checked = true
+    radio.dispatchEvent(new FakeEvent('change', {bubbles: true}))
+    container.querySelector('.osa-btn-confirm').click()
+    container.querySelector('.osa-btn-reopen').click()
+    container.querySelector('.osa-btn-reject').click()
+    assert.equal(currentCalls, 1)
+    destroy()
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('pending OCR cannot cross a document or revision change', async () => {
+  for (const replace of [false, true]) for (const [i, text] of samples.entries()) {
+    const container = createFakeDom().doc.createElement('div')
+    const pending = Promise.withResolvers()
+    const h = createReviewViewer(container, {document: identity, extraction: await sampleExtraction(),
+      quotes: [], onRequestOcr: () => pending.promise})
+    await h.ready
+    container.querySelector('.osa-ocr-btn').click()
+    h.update({document: {...identity, [i % 2 ? 'version' : 'scope']: text},
+      ...(replace ? {extraction: await sampleExtraction()} : {})})
+    pending.resolve(await extractPdf(makeDoc([{text}])))
+    await new Promise(resolve => setImmediate(resolve))
+    if (replace) assert.equal(h.getState().coverage, 'partial')
+    else assert.equal(h.getState(), null)
+    h.destroy()
+  }
+})
+
+for (const phase of ['pending OCR', 'completed OCR', 'page navigation']) {
+  test(`unchanged extraction preserves ${phase}`, async () => {
+    const results = []
+    for (const [i, text] of samples.entries()) {
+      const container = createFakeDom().doc.createElement('div')
+      const pdfDocument = makeDoc([{text: text + Q1}, {text: ''}, {text}])
+      const extraction = await extractPdf(pdfDocument)
+      const pending = Promise.withResolvers()
+      const props = {document: identity, extraction, quotes: [{id: 'q', ref: a1}], onRequestOcr: () => pending.promise}
+      const h = createReviewViewer(container, i % 2 ? {...props, pdfDocument} : props)
+      await h.ready
+      const page = 2 + i % 2
+      const finish = async () => {
+        pending.resolve(applyOcrResults(extraction, [ocrPage2(Q1 + text)]))
+        await pending.promise
+      }
+      if (phase === 'page navigation') {
+        for (let n = 1; n < page; n++) container.querySelector('[aria-label="Next page"]').click()
+        assert.equal(container.querySelector('.osa-page-title').textContent, `Page ${page} of 3`)
+      } else {
+        container.querySelector('.osa-ocr-btn').click()
+        if (phase === 'completed OCR') {
+          await finish()
+          assert.equal(h.getState().items[0].matches.length, 2)
+        }
+      }
+      h.update({theme: 'light'})
+      h.update({...props, theme: 'dark'})
+      if (phase === 'pending OCR') await finish()
+      results.push(phase === 'page navigation' ? container.querySelector('.osa-page-title').textContent :
+        [h.getState().coverage, h.getState().items[0].matches.length])
+      h.destroy()
+    }
+    assert.deepEqual(results, samples.map((_, i) => phase === 'page navigation' ?
+      `Page ${2 + i % 2} of 3` : ['complete', 2]))
+  })
+}
+
+test('identity changes without a source clear the review', async () => {
+  const results = []
+  for (const [i, text] of samples.entries()) {
+    const container = createFakeDom().doc.createElement('div')
+    const extraction = await extractPdf(makeDoc([{text: 'Previous passage ' + text}]))
+    const h = createReviewViewer(container, {document: identity, extraction, quotes: []})
+    await h.ready
+    const document = {...identity, [['id', 'scope', 'version'][i % 3]]: text}
+    h.update({document, quotes: []})
+    h.update({theme: 'dark'})
+    results.push([h.getState()?.coverage, container.textContent.includes('Previous passage')])
+    h.update({extraction: await extractPdf(makeDoc([{text}]))})
+    assert.equal(container.querySelector('.osa-page-text-body').textContent, text)
+    h.destroy()
+  }
+  assert.deepEqual(results, samples.map(() => [undefined, false]))
+})
+
+test('reused extraction detects page, text and span count changes', async () => {
+  for (const [i, text] of samples.entries()) {
+    const container = createFakeDom().doc.createElement('div')
+    const extraction = structuredClone(await extractPdf(makeDoc([{text}, {text: ''}])))
+    const h = createReviewViewer(container, {document: identity, extraction, quotes: [],
+      onRequestOcr: () => applyOcrResults(extraction, [ocrPage2()])})
+    await h.ready
+    container.querySelector('.osa-ocr-btn').click()
+    await Promise.resolve()
+    assert.equal(h.getState().coverage, 'complete')
+    extraction.pages[0].spans.length = 0
+    h.update({extraction})
+    assert.equal(h.getState().coverage, 'partial')
+    Object.assign(extraction, await extractPdf(makeDoc([{text}, {text: 'new' + i}])))
+    h.update({extraction})
+    assert.equal(h.getState().coverage, 'complete')
+    Object.assign(extraction, await extractPdf(makeDoc([{text: 'edited ' + text}, {text: 'new' + i}])))
+    h.update({extraction})
+    assert.equal(container.querySelector('.osa-page-text-body').textContent, 'edited ' + text)
+    Object.assign(extraction, await extractPdf(makeDoc([{text: 'edited ' + text}])))
+    h.update({extraction})
+    assert.equal(h.getState().pageCount, 1)
+    h.destroy()
+  }
 })

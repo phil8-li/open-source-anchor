@@ -42,7 +42,7 @@ Use relocatePdf and revalidatePdfConfirmation rather than plain-text search. Sca
 
 ### How does Open Source Anchor compute glyph-accurate PDF highlight rectangles across rotation, CropBox, UserUnit, and vertical CJK text?
 
-highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), labeling adjusted-spacing cases explicitly as uniform-fallback.
+highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), measuring adjusted spacing when glyph runs align.
 
 ### How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?
 

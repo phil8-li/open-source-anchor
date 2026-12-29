@@ -71,6 +71,11 @@ blocks.forEach((code, i) => {
   console.log(`ok README block ${i + 1}: ${run(process.execPath, [file]).trim().replaceAll('\n', ' | ')}`)
 })
 
+const batch = readFileSync(join(root, 'docs/BATCH.md'), 'utf8').match(/^```js\n([\s\S]*?)^```$/m)
+if (!batch) throw new Error('Missing batch starter')
+writeFileSync(join(dir, 'batch-starter.mjs'), batch[1])
+console.log('ok batch starter', run(process.execPath, ['batch-starter.mjs']).trim())
+
 // 2b. Empty-directory verbatim README quick start: install and run the first example in a truly empty directory.
 const installedPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const tarballPlaceholder = `/absolute/path/to/${installedPkg.name}-${installedPkg.version}.tgz`
@@ -158,9 +163,9 @@ if (pdfjs) {
   run('npm', ['install', '--no-audit', '--no-fund', '--no-save', '--ignore-scripts', pdfjs])
   const withPdf = run(process.execPath, ['node_modules/open-source-anchor/example.mjs'])
   if (!withPdf.includes('SA-06 rotate 270') || !withPdf.includes('"needsExtraction"')) throw new Error('the PDF example did not run')
-  if (!withPdf.includes('SA-16 confirmed in its own version 1 partial valid') || !withPdf.includes('SA-16 after page 2 was read reopenReview true ambiguous'))
-    throw new Error('the example did not confirm a passage in its own version')
-  console.log('ok packed example with pdfjs-dist (4 rotations, an OCR-only page, and a decision inside one version)')
+  if (!withPdf.includes('Same revision: candidate partial 1') || !withPdf.includes('After reading page 2: ambiguous complete') ||
+      /confirmed/i.test(withPdf)) throw new Error('Expected unconfirmed matches before and after OCR')
+  console.log('ok packed example with pdfjs-dist (4 rotations, an OCR-only page, and same-revision candidates)')
   console.log(`ok reference integration with pdfjs-dist: ${reviewSmoke()}`)
   if (tsc) {
     copyFileSync(join(here, 'consumer/pdfjs-check.ts'), join(dir, 'pdfjs-check.ts'))
@@ -174,6 +179,9 @@ if (pdfjs) {
 if (rest.includes('--react')) {
   run('npm', ['install', '--no-audit', '--no-fund', '--no-save', '--ignore-scripts',
     'react@19', 'react-dom@19', '@types/react@19'])
+  const starter = readme.match(/^~~~javascript\n(import \{createElement\}[\s\S]*?)^~~~$/m)
+  if (!starter) throw new Error('Missing React starter')
+  writeFileSync(join(dir, 'react-starter.mjs'), starter[1])
   copyFileSync(join(here, 'consumer/react-smoke.mjs'), join(dir, 'react-smoke.mjs'))
   run(process.execPath, ['react-smoke.mjs'])
   console.log('ok React overlay rendered with measured inner edges')

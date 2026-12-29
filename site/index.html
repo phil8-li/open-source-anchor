@@ -205,7 +205,6 @@
         </figure>
 
         <ul class="stats" aria-label="Verified repository metrics">
-          <li><span class="stat-val">229</span><span class="stat-label">Node tests</span></li>
           <li><span class="stat-val">0</span><span class="stat-label">Required dependencies</span></li>
           <li><span class="stat-val">0.00 pt</span><span class="stat-label">Glyph inner-edge error</span></li>
           <li><span class="stat-val">6</span><span class="stat-label">Typed ESM entry points</span></li>
@@ -288,7 +287,7 @@ console.log(resolve(ref, revised))
           </article>
           <article class="card">
             <h3>Glyph-accurate PDF highlights</h3>
-            <p><code>highlight</code> computes <code>pdf</code> user-space boxes and top-left <code>normalized</code> display boxes across <code>/Rotate</code> (0/90/180/270), <code>CropBox</code>, <code>/UserUnit</code>, vertical text, and mixed CJK tables, labeling adjusted letter spacing explicitly as <code>uniform-fallback</code>.</p>
+            <p><code>highlight</code> computes <code>pdf</code> user-space boxes and top-left <code>normalized</code> display boxes across <code>/Rotate</code> (0/90/180/270), <code>CropBox</code>, <code>/UserUnit</code>, vertical text, and mixed CJK tables, measuring adjusted letter spacing when glyph runs align.</p>
           </article>
           <article class="card">
             <h3>Same-revision review (SA-16)</h3>
@@ -367,7 +366,7 @@ console.log(resolve(ref, revised))
               <tr>
                 <th scope="row">Node.js 24.x (macOS arm64)</th>
                 <td>Verified locally</td>
-                <td><code>npm test</code> 150/150 passing on 2026-12-25; 200-page revalidation benchmark</td>
+                <td>200-page revalidation benchmark</td>
               </tr>
               <tr>
                 <th scope="row">Browsers — Chromium 138, Firefox 139, WebKit 18.5 (Linux)</th>
@@ -401,7 +400,7 @@ console.log(resolve(ref, revised))
           <li><strong>PDF.js version &amp; Node floor:</strong> Only <code>pdfjs-dist@6.5.438</code> is exercised (targets Node &gt;=22.13 or &gt;=24); core and <code>./w3c</code> require Node &gt;=22.12.0 with zero peers.</li>
           <li><strong>Exact sequence matching:</strong> <code>uniquenessProven</code> checks exact character sequences within extracted page text; a duplicate copy broken across a line break is another sequence and is not counted.</li>
           <li><strong>Hidden image text &amp; PDF.js repairs:</strong> A populated text layer does not prove a page has no unrecognized image text, and PDF.js silently repairs some damaged files without reporting dropped text.</li>
-          <li><strong>Advance-width geometry:</strong> Highlight rectangles use glyph advance widths, not painted ink outlines. Complex shaping, ligatures, adjusted letter spacing, and scans without geometry fall back explicitly (<code>uniform-fallback</code> or no overlay).</li>
+          <li><strong>Advance-width geometry:</strong> Highlight rectangles use glyph advance widths, not painted ink outlines. Aligned runs support adjusted spacing and whole ligatures. Split ligatures are approximate, and scans without geometry have no overlay.</li>
           <li><strong>Non-cryptographic fingerprints:</strong> Extraction fingerprints detect accidental drift in extracted text and coverage; they are neither file hashes nor cryptographic authentication.</li>
           <li><strong>Passwords &amp; platforms:</strong> Core has no password option (see <code>demo/review/</code> and <code>docs/INTEGRATION.md</code>); native substring search has no formal worst-case bound; Windows is untested in CI.</li>
         </ul>

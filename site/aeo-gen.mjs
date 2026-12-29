@@ -163,7 +163,6 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 
 ## Key facts & verified measurements
 
-- **Tests:** ${facts.tests} Node tests (\`npm test\`)
 - **Dependencies:** ${facts.dependencies} runtime dependencies; optional peers \`pdfjs-dist@^${facts.pdfjsTestedVersion}\` and \`react@^18.0.0 || ^19.0.0\`
 - **Entry points:** ${facts.entryPoints} typed ESM exports (\`.\`, \`./w3c\`, \`./pdf\`, \`./ocr\`, \`./viewer\`, \`./react\`)
 - **Glyph highlight accuracy:** ${facts.glyphInnerEdgeErrorPt} pt max inner-edge error vs. ${facts.uniformInnerEdgeErrorPt} pt uniform advance; 0 pt painted-ink overhang on embedded Latin, Chinese, rotated, table, and vertical fixtures across Chromium 138, Firefox 139, and WebKit 18.5 on Linux
@@ -213,7 +212,7 @@ const llms = `# ${name}
 
 > ${summary}
 
-Version ${pkg.version} · ${facts.tests} Node tests · ${facts.dependencies} required dependencies (optional peers: pdfjs-dist, react) · MIT License · Author: ${owner.name} (${owner.url}). Not published to npm (\`"private": true\`).
+Version ${pkg.version} · ${facts.dependencies} required dependencies (optional peers: pdfjs-dist, react) · MIT License · Author: ${owner.name} (${owner.url}). Not published to npm (\`"private": true\`).
 
 Note on GitHub Pages: canonical URLs below target \`${url}\` (pending GitHub Pages enablement; all docs and the \`demo/\` playground also run locally from the repository checkout).
 

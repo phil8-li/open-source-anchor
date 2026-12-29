@@ -1,4 +1,4 @@
-// Goal 5 characterization tests: document current resolve() and resolvePdf() behavior when another page is unread.
+// Characterization tests: document current resolve() and resolvePdf() behavior when another page is unread.
 // These tests pin the existing contract without changing it; any future API change should update them intentionally.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'

@@ -51,7 +51,9 @@ export function ReviewViewer({className, ...options}) {
   useEffect(() => {
     if (!mounted || !handleRef.current) return
     if (justMountedRef.current) { justMountedRef.current = false; return }
-    handleRef.current.update(options)
+    // React props replace omitted callbacks even when the document stays open.
+    handleRef.current.update({onConfirm: undefined, onReject: undefined, onReopen: undefined,
+      onRequestOcr: undefined, renderPage: undefined, ...options})
   })
 
   if (mounted) {

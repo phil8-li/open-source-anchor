@@ -1,4 +1,5 @@
-import type {Anchor, RelocateOptions, RelocationReview, RelocationCandidate, Range, ResolveResult, Source} from './index.js'
+import type {Anchor, AnchorSpan, ReflowConfirmation, ReflowReview, ReflowSuggestion, RelocateOptions, RelocationReview,
+  RelocationCandidate, Range, ResolveResult, Source} from './index.js'
 
 export type Rotation = 0 | 90 | 180 | 270
 /** Axis-aligned box in PDF user space (unscaled units, origin bottom-left, before /Rotate). */
@@ -219,3 +220,20 @@ export class DecisionLog {
   record(value: PdfConfirmation): void
   evaluate(extraction: PdfExtraction, identity: PdfIdentity): PdfValidation
 }
+
+type ReflowCoverage = Omit<PdfCoverage, 'uniquenessProven'> & {readonly uniquenessProven: false}
+export type PdfReflowSuggestion = ReflowSuggestion & ReflowCoverage & {readonly suggestionId: string}
+export type PdfReflowReview = Omit<ReflowReview, 'status' | 'suggestions'> & ReflowCoverage & {
+  readonly status: ReflowReview['status'] | 'needsExtraction'; readonly suggestions: readonly PdfReflowSuggestion[]
+}
+export type PdfReflowOptions = RelocateOptions & {
+  originExtraction?: PdfExtraction
+  contextHint?: {prefix?: string; suffix?: string}
+  includeSameRevision?: boolean
+}
+export type PdfReflowConfirmation = ReflowConfirmation & ReflowCoverage & {readonly decisionId: string}
+export type PdfReflowValidation = ReopenReview | (ReflowCoverage & {readonly status: 'valid'; readonly decision: PdfReflowConfirmation})
+export function relocatePdfReflow(ref: Anchor | AnchorSpan, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfReflowOptions): PdfReflowReview
+export function confirmPdfReflow(ref: Anchor | AnchorSpan, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfReflowSuggestion,
+  action: {humanSelected: true}): PdfReflowConfirmation | ReopenReview
+export function revalidatePdfReflow(decision: PdfReflowConfirmation, extraction: PdfExtraction, identity: PdfIdentity): PdfReflowValidation

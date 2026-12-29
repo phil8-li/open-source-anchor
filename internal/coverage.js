@@ -1,7 +1,7 @@
 // Synchronous, browser-portable change detector over canonical fields. Not an authentication token.
 import {codePointLength, denseCopy, fail, isText, keysWithin, ownFields, readAnchor} from './text.js'
 
-function digest(text) {
+export function digest(text) {
   let a = 0x811c9dc5, b = 0x9e3779b9, c = 0x243f6a88, d = 0xb7e15162
   for (let i = 0; i < text.length; i++) {
     const n = text.charCodeAt(i)

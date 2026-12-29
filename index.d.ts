@@ -71,3 +71,49 @@ export type SpanBoundary = {page: number; offset: number}
 export type AnchorSpan = Readonly<Omit<Source, 'pages'> & {segments: readonly Anchor[]}>
 export function anchorSpan(doc: Source, range: {start: SpanBoundary; end: SpanBoundary}): AnchorSpan
 export function resolveSpan(span: AnchorSpan, doc: Source): {status: 'verified' | 'conflict' | 'reviewRequired'}
+
+export type ReflowTransform = 'line-break' | 'whitespace' | 'hyphen-join' | 'ligature' | 'page-break' | 'skipped-header-footer' | 'skipped-footnote'
+/** Exact text at one place. */
+export type ReflowSegment = Range & {quote: string}
+export type ReflowOrigin = {version: string; segments: readonly ReflowSegment[]}
+/** Text left out between two segments. `origin` ranges are in the old revision, `revision` ranges in the reviewed one. */
+export type ReflowSkip = Range & {side: 'origin' | 'revision'; kind: 'header-footer' | 'footnote'}
+export type ContextAgreement = 'both' | 'prefix' | 'suffix' | 'none' | 'not-checked'
+export type ReflowSuggestion = Readonly<{
+  scope: string; id: string; version: string
+  from: ReflowOrigin
+  segments: readonly ReflowSegment[]
+  /** Distinct, in the order of the ReflowTransform union. Empty when the text is unchanged. */
+  transforms: readonly ReflowTransform[]
+  skipped: readonly ReflowSkip[]
+  contextAgreement: ContextAgreement
+} & (RelocationContext | NoRelocationContext)>
+export type RelocateReflowOptions = RelocateOptions & {
+  unreadPages?: readonly number[]
+  /** The old revision, to break ties by its surrounding text. Not together with contextHint. */
+  origin?: Source
+  contextHint?: {prefix?: string; suffix?: string}
+}
+export type ReflowReview = Readonly<{
+  status: 'suggested' | 'none' | 'sameRevision'
+  scope: string; id: string; version: string
+  from: ReflowOrigin
+  suggestions: readonly ReflowSuggestion[]
+  truncated: boolean
+}>
+export type ReflowConfirmation = Readonly<{
+  status: 'confirmed'; method: 'reflow'
+  scope: string; id: string; version: string
+  from: ReflowOrigin
+  transforms: readonly ReflowTransform[]
+  skipped: readonly ReflowSkip[]
+  /** Each one is an exact anchor in the new revision. */
+  segments: readonly Anchor[]
+  /** Present for exactly one segment. */
+  anchor?: Anchor
+  /** Present for two or more segments when nothing lies between them. */
+  span?: AnchorSpan
+}>
+export function relocateReflow(ref: Anchor | AnchorSpan, doc: Source, options?: RelocateReflowOptions): ReflowReview
+export function confirmReflow(ref: Anchor | AnchorSpan, doc: Source, choice: ReflowSuggestion,
+  options?: {unreadPages?: readonly number[]}): ReflowConfirmation

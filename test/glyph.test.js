@@ -96,3 +96,17 @@ test('one line that does not match its operator declines glyph widths for the wh
     assert.deepEqual(await precision(...shown), ['uniform-fallback', 'uniform-fallback'], shown.join(' '))
   }
 })
+
+test('glyph alignment uses the first Unicode and metric values read from each operator', async () => {
+  let unicode = 0, metrics = 0, methods = 0
+  const glyph = {get unicode() { return unicode++ ? 'W' : 'i' }, get vmetric() { metrics++; return null }, width: 2}
+  const page = {view: [0, 0, 100, 100],
+    getTextContent: async () => ({items: [{str: 'i', dir: 'ltr', transform: [10, 0, 0, 10, 5, 5]}]}),
+    get getOperatorList() {
+      methods++
+      return async () => ({fnArray: [44], argsArray: [[[glyph]]]})
+    }}
+  const map = await extractPdf({numPages: 1, getPage: async () => page})
+  assert.deepEqual(map.pages[0].spans[0].advances, [2])
+  assert.deepEqual([unicode, metrics, methods], [1, 1, 1])
+})

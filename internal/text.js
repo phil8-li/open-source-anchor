@@ -29,6 +29,19 @@ export function isPlainObject(value) {
  */
 export const ownFields = value => (isPlainObject(value) ? Object.assign(Object.create(null), value) : undefined)
 
+// Read only own indexed values, once. Array methods can skip holes and iterators can supply missing values.
+export function denseCopy(value, expectedLength) {
+  if (!Array.isArray(value)) return null
+  const copy = []
+  const length = value.length
+  if (expectedLength !== undefined && length !== expectedLength) return null
+  for (let i = 0; i < length; i++) {
+    if (!Object.hasOwn(value, i)) return null
+    copy.push(value[i])
+  }
+  return copy
+}
+
 /** Keys of a snapshot are all in the allowed set. */
 export const keysWithin = (fields, allowed) => Object.keys(fields).every(key => allowed.has(key))
 
@@ -47,7 +60,7 @@ export const isScore = value => Number.isFinite(value) && value >= 0 && value <=
 export function readSource(doc) {
   if (!isRecord(doc)) fail('invalid document')
   const {scope, id, version, pages: list} = doc
-  const pages = Array.isArray(list) ? Array.from(list) : [] // holes become undefined and fail below
+  const pages = denseCopy(list) ?? []
   if (![scope, id, version].every(isText) || !pages.length || !pages.every(isWellFormedString)) fail('invalid document')
   return {scope, id, version, pages}
 }

@@ -46,6 +46,7 @@ export interface WebResource {
 }
 /**
  * The subset of a W3C SpecificResource this adapter reads. One page resource, one or two text selectors.
+ * Array entries must be own elements, including the page resources and descriptive properties.
  * On import every object must be plain (object literal, JSON or null prototype): only own keys count, and any key not
  * listed here throws 'unsupported selector'. `id`, `purpose`, `styleClass` and `@context` are validated, then ignored.
  */

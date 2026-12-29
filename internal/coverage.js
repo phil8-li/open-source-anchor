@@ -1,5 +1,5 @@
 // Synchronous, browser-portable change detector over canonical fields. Not an authentication token.
-import {codePointLength, fail, isText, keysWithin, ownFields, readAnchor} from './text.js'
+import {codePointLength, denseCopy, fail, isText, keysWithin, ownFields, readAnchor} from './text.js'
 
 function digest(text) {
   let a = 0x811c9dc5, b = 0x9e3779b9, c = 0x243f6a88, d = 0xb7e15162
@@ -58,22 +58,20 @@ export function readCandidate(input) {
   const c = ownFields(input)
   const from = ownFields(c?.from)
   if (!c || !from || !keysWithin(from, new Set(ORIGIN)) ||
-    !keysWithin(c, new Set([...ANCHOR, 'from', 'candidateId', ...CONTEXT])) ||
-    !Array.isArray(c.uncertainPages) || !Array.isArray(c.missingPages)) fail('invalid confirmation')
-  c.uncertainPages = Array.from(c.uncertainPages)
+    !keysWithin(c, new Set([...ANCHOR, 'from', 'candidateId', ...CONTEXT]))) fail('invalid confirmation')
+  c.uncertainPages = denseCopy(c.uncertainPages) ?? fail('invalid confirmation')
   c.from = from
-  c.missingPages = Array.from(c.missingPages)
+  c.missingPages = denseCopy(c.missingPages) ?? fail('invalid confirmation')
   return c
 }
 
 export function readDecisionAnchor(input) {
   const a = ownFields(input)
   if (!a || !keysWithin(a, new Set([...ANCHOR, 'decisionId'])) || !isText(a.scope) || !isText(a.id) ||
-    !isText(a.extractionId) || !Number.isSafeInteger(a.pageCount) || a.pageCount > 100000 ||
-    !Array.isArray(a.uncertainPages) || !Array.isArray(a.missingPages)) fail('invalid confirmation')
+    !isText(a.extractionId) || !Number.isSafeInteger(a.pageCount) || a.pageCount > 100000) fail('invalid confirmation')
   readAnchor(a, a)
-  a.missingPages = Array.from(a.missingPages)
-  a.uncertainPages = Array.from(a.uncertainPages)
+  a.missingPages = denseCopy(a.missingPages) ?? fail('invalid confirmation')
+  a.uncertainPages = denseCopy(a.uncertainPages) ?? fail('invalid confirmation')
   if (a.page > a.pageCount || a.missingPages.some((n, i, all) => !Number.isSafeInteger(n) ||
     n <= (all[i - 1] ?? 0) || n > a.pageCount || n === a.page) ||
     a.uncertainPages.some((n, i, all) => !Number.isSafeInteger(n) || n <= (all[i - 1] ?? 0) || n > a.pageCount) ||
@@ -87,11 +85,10 @@ export function readDecision(input) {
   try {
     const d = ownFields(input)
     const anchor = readDecisionAnchor(d?.anchor)
-    if (d.status !== 'confirmed' || !keysWithin(d, new Set(['status', 'anchor', ...BINDING])) ||
-      !Array.isArray(d.uncertainPages) || !Array.isArray(d.missingPages)) fail('invalid confirmation')
+    if (d.status !== 'confirmed' || !keysWithin(d, new Set(['status', 'anchor', ...BINDING]))) fail('invalid confirmation')
     for (const key of BINDING) {
       if (Array.isArray(anchor[key])) {
-        d[key] = Array.from(d[key])
+        d[key] = denseCopy(d[key]) ?? fail('invalid confirmation')
         if (d[key].length !== anchor[key].length || d[key].some((n, i) => n !== anchor[key][i])) fail('invalid confirmation')
       } else if (d[key] !== anchor[key]) fail('invalid confirmation')
     }

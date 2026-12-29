@@ -64,7 +64,7 @@ test('RTL mirrors advances, TTB runs down the page, unusable widths never claim 
   }
   assert.deepEqual((await box('rtl', [1, 3])).pdf, [50, 68, 60, 78])
   assert.deepEqual((await box('ttb', [1, 3])).pdf, [15, 60, 25, 70]) // SA-15: a vertical origin is the middle of the column
-  for (const advances of [undefined, [1], [-2, 1], [0, 0], [NaN, 1]]) {
+  for (const advances of [undefined, [1], [-2, 1], [0, 0], Array(2), Object.setPrototypeOf(Array(2), [1, 3]), [NaN, 1]]) {
     const fallback = await box('ltr', advances)
     assert.equal(fallback.geometryPrecision, 'uniform-fallback')
     assert.equal(fallback.approximated, true)

@@ -11,7 +11,7 @@
 import {readSpan, resolveSpan} from './internal/span.js'
 import {deserializePdfAnchor, readDecisionAnchor, serializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, codePointToUtf16, contextAround, fail, findOccurrences, intWithin, isPlainObject, isSafeInteger, isText,
+  codePointLength, codePointToUtf16, contextAround, denseCopy, fail, findOccurrences, intWithin, isPlainObject, isSafeInteger, isText,
   isWellFormedString, keysWithin, ownFields, readAnchor, readOptions, readSource, sliceCodePoints, utf16ToCodePoint,
 } from './internal/text.js'
 
@@ -30,7 +30,7 @@ const POSITION_KEYS = new Set(['type', 'start', 'end', 'id'])
 const any = () => true
 const isIri = value => isText(value) && IRI.test(value)
 /** A value that passes `test`, or a non-empty array of such values (the W3C "0 or more" shape, when present). */
-const oneOrMore = test => value => test(value) || (Array.isArray(value) && value.length > 0 && Array.from(value).every(test))
+const oneOrMore = test => value => test(value) || (Array.isArray(value) && value.length > 0 && denseCopy(value)?.every(test))
 /** One or more non-blank, well-formed strings: purpose, styleClass and descriptive source properties. */
 const isLabels = oneOrMore(isText)
 const isIris = oneOrMore(isIri)
@@ -45,7 +45,7 @@ function readW3cOptions(options, schema, defaults) {
 
 /** Snapshot of the caller's page IRIs: distinct, one per physical page. Throws 'invalid resources'. */
 function readResources(resources, source) {
-  const list = Array.isArray(resources) ? Array.from(resources) : []
+  const list = denseCopy(resources) ?? []
   if (list.length !== source.pages.length || !list.every(isIri) || new Set(list).size !== list.length)
     fail('invalid resources')
   return list
@@ -122,7 +122,7 @@ export function toSpecificResource(ref, doc, options) {
 function sourceId(value) {
   if (typeof value === 'string') return isText(value) ? value : fail('invalid selector')
   if (Array.isArray(value)) { // the W3C model allows exactly one source
-    const ids = Array.from(value, item => (Array.isArray(item) ? fail('invalid selector') : sourceId(item)))
+    const ids = (denseCopy(value) ?? fail('invalid selector')).map(item => (Array.isArray(item) ? fail('invalid selector') : sourceId(item)))
     fail(new Set(ids).size > 1 ? 'selector spans resources' : 'invalid selector')
   }
   const fields = ownFields(value)
@@ -136,7 +136,7 @@ function sourceId(value) {
 function readResource(target) {
   let value = target
   if (Array.isArray(target)) {
-    const list = Array.from(target) // holes become undefined, so a sparse array never looks like two resources
+    const list = denseCopy(target) ?? []
     if (!list.length) fail('invalid selector')
     if (list.length > 1) {
       const ids = list.map(item => sourceId(ownFields(item)?.source ?? fail('invalid selector')))
@@ -157,7 +157,7 @@ function readResource(target) {
 
 /** Snapshots of at most one quote and one position selector. A missing prefix or suffix reads as ''. */
 function readSelectors(selector) {
-  const list = Array.isArray(selector) ? Array.from(selector) : selector === undefined ? [] : [selector]
+  const list = Array.isArray(selector) ? denseCopy(selector) ?? [] : selector === undefined ? [] : [selector]
   if (list.length < 1 || list.length > 2) fail('invalid selector')
   let quote
   let position
@@ -247,7 +247,9 @@ function importList(fields, source, resources, unit, page) {
     return unsupported('unsupported list')
   const segments = []
   try {
-    for (const item of fields.items) {
+    const items = denseCopy(fields.items)
+    if (!items) return unsupported('unsupported resource')
+    for (const item of items) {
       const entry = ownFields(item)
       if (entry?.type !== 'SpecificResource' || PDF_KEY in entry) return unsupported('unsupported resource')
       const result = fromSpecificResource(entry, source, {resources, unit})

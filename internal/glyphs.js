@@ -1,5 +1,7 @@
 // PDF.js 6 OPS. Only simple 1:1 showText runs are eligible. Decline adjusted spacing,
 // TJ numbers, ligatures, reordered text and changed operator layouts rather than inventing widths.
+import {denseCopy, fail} from './text.js'
+
 const SET_FONT = 37
 const SHOW_TEXT = 44
 const SPACING = [33, 34, 35] // setCharSpacing, setWordSpacing, setHScale
@@ -27,7 +29,9 @@ const visible = glyph => typeof glyph === 'object' && !/^\s+$/.test(glyph.unicod
 /** The font an operator selects, or undefined when it selects none. */
 function selectedFont(fn, args) {
   if (fn === SET_FONT) return args[0]
-  return fn === SET_GRAPHICS_STATE ? args?.[0]?.find?.(entry => entry?.[0] === 'Font')?.[1]?.[0] : undefined
+  if (fn !== SET_GRAPHICS_STATE) return undefined
+  const entries = denseCopy(args?.[0]) ?? fail('invalid extraction')
+  return entries.find(entry => entry?.[0] === 'Font')?.[1]?.[0]
 }
 
 /**
@@ -47,8 +51,10 @@ export async function readOperators(page) {
   let lostText = false
   try {
     if ((page.getOperatorList ?? null) === null) return {runs: null, lostText} // a host's own page object without this evidence
-    const {fnArray, argsArray} = await page.getOperatorList()
-    if (!Array.isArray(fnArray) || !Array.isArray(argsArray) || fnArray.length !== argsArray.length) return {runs: null, lostText: true}
+    const operators = await page.getOperatorList()
+    const fnArray = denseCopy(operators.fnArray)
+    const argsArray = denseCopy(operators.argsArray)
+    if (!fnArray || !argsArray || fnArray.length !== argsArray.length) return {runs: null, lostText: true}
     for (let i = 0; i < fnArray.length; i++) {
       if (fnArray[i] === SAVE) saved.push(brokenFont)
       if (fnArray[i] === RESTORE) brokenFont = saved.pop() ?? brokenFont // PDF.js ignores a restore without a save
@@ -71,8 +77,8 @@ export async function readOperators(page) {
       }
       if (SPACING.includes(fnArray[i]) && !inAnnotation) runs = null
       if (fnArray[i] !== SHOW_TEXT) continue
-      const glyphs = argsArray[i][0]
-      if (!Array.isArray(glyphs)) return {runs: null, lostText: true}
+      const glyphs = denseCopy(argsArray[i][0])
+      if (!glyphs) return {runs: null, lostText: true}
       lostText ||= brokenFont || (inAnnotation && glyphs.some(visible))
       // A string in a font that failed to load has no glyphs, and so has an empty string (numbers are TJ spacing).
       if (!glyphs.some(g => typeof g === 'object')) continue
@@ -115,21 +121,13 @@ export const inRange = value => Number.isFinite(value) && Math.abs(value) <= 3.4
 
 /** Read the eight coordinates by index. Neither a prototype nor an iterator may fill a hole. */
 export function readQuad(value) {
-  if (!Array.isArray(value) || value.length !== 8) return null
-  const quad = []
-  for (let i = 0; i < 8; i++) {
-    if (!Object.hasOwn(value, i)) return null
-    const n = value[i]
-    if (!inRange(n)) return null
-    quad.push(n)
-  }
-  return quad
+  const quad = denseCopy(value, 8)
+  return quad?.every(inRange) ? quad : null
 }
 
 export function advancesFor(values, count) {
-  if (!Array.isArray(values) || values.length !== count) return null
-  const widths = Array.from(values)
-  if (!widths.every(w => Number.isFinite(w) && w >= 0)) return null
+  const widths = denseCopy(values, count)
+  if (!widths || !widths.every(w => Number.isFinite(w) && w >= 0)) return null
   const sum = widths.reduce((a, b) => a + b, 0)
   return sum > 0 && Number.isFinite(sum) ? widths : null
 }

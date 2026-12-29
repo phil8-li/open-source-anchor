@@ -337,6 +337,10 @@ test('SA-15: when the check for lost text cannot run, the page is not counted as
     'operators that are not a list': {getOperatorList: list({length: 0}, [])},
     'arguments that are not a list': {getOperatorList: list([], undefined)},
     'lists of different length': {getOperatorList: list([37, 44], [['f', 10]])},
+    'missing operator': {getOperatorList: list(Array(1), [[]])},
+    'missing arguments': {getOperatorList: list([10], Array(1))},
+    'missing glyph': {getOperatorList: list([44], [[Array(1)]])},
+    'missing graphics state entry': {getOperatorList: list([9], [[Array(1)]])},
     'text without arguments': {getOperatorList: list([37, 44], [['f', 10], null])},
     'text without glyphs': {getOperatorList: list([37, 44], [['f', 10], ['ok']])},
     'a font registry that throws': {getOperatorList: list([37, 44], [['f', 10], [glyphs]]), commonObjs: {has() { throw Error('private') }}},
@@ -444,6 +448,9 @@ test('SA-15: when the annotations of a page cannot be read, the page is not coun
   const failing = {
     rejected: async () => { throw Error(secret) }, thrown() { throw Error(secret) }, 'not a function': 'annotations',
     'no list': async () => null, 'not a list': async () => ({length: 0}), 'an entry that is not an object': async () => [null],
+    'missing annotation': async () => Array(1),
+    'missing field value': async () => [{fieldValue: Array(1)}],
+    'missing option': async () => [{options: Array(1)}],
     'an entry that throws': async () => [{get fieldValue() { throw Error(secret) }}],
   }
   for (const [name, getAnnotations] of Object.entries(failing)) {

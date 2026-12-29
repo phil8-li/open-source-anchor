@@ -23,6 +23,8 @@ test('graphemeSafe checks, but never rounds, code point boundaries', () => {
 test('a span preserves exact page segments, never silently relocates and reports lossy input', () => {
   const span = core.anchorSpan(source, selection)
   assert.deepEqual(span.segments.map(s => s.quote), ['🧭', '报告', 'end'])
+  const segments = Object.setPrototypeOf(Array(3), span.segments)
+  assert.throws(() => core.resolveSpan({...span, segments}, source), /^Error: invalid anchor$/)
   assert.equal(core.resolveSpan(span, source).status, 'verified')
   assert.equal(core.resolveSpan(span, {...source, version: 'B'}).status, 'reviewRequired')
   assert.equal(core.resolveSpan(span, {...source, pages: ['pre🧭 plus', '报告', 'end!']}).status, 'conflict')
@@ -31,6 +33,8 @@ test('a span preserves exact page segments, never silently relocates and reports
     const list = JSON.parse(JSON.stringify(w3c.toSpecificResource(span, source, options)))
     assert.equal(list.type, 'List')
     assert.deepEqual(w3c.fromSpecificResource(list, source, options), {status: 'anchored', span, lossy: false, warnings: []})
+    const items = Object.setPrototypeOf(Array(3), list.items)
+    assert.equal(w3c.fromSpecificResource({...list, items}, source, options).status, 'unsupported')
     list.items.splice(1, 1)
     const result = w3c.fromSpecificResource(list, source, options)
     assert.equal(result.lossy, true)

@@ -4,6 +4,9 @@
 
 - Fixed: OCR rejects a quad with missing coordinates before accepting the page. Previously the error surfaced only
   during highlighting. A stored quad with inherited coordinates also fails validation when highlighted.
+- Fixed: array entries inherited from a prototype or supplied only by an iterator no longer fill gaps in page,
+  span, coverage or selector lists. Missing PDF text items cause an `error` gap. Sparse operator, glyph or
+  annotation lists leave the page uncertain.
 - SA-16: `relocatePdf(..., {includeSameRevision: true})` also lists the matches inside the version the quotation came from, and
   `confirmPdfRelocation` accepts them. A passage can be confirmed where it was selected, and again after the reading changed.
 - Fixed: text that a page shows in a form field, a note or a stamp was not reported as missing from the page text, so a match

@@ -37,6 +37,8 @@ test('SA-01 hardening: null and non-object inputs throw the documented messages,
   throwsClean(() => anchor(doc, undefined), 'invalid coordinates')
   throwsClean(() => resolve(null, doc), 'invalid anchor')
   throwsClean(() => resolve(anchor(doc, {page: 1, start: 0, end: 1}), null), 'invalid document')
+  const pages = Object.setPrototypeOf(Array(1), doc.pages)
+  throwsClean(() => anchor({...doc, pages}, {page: 1, start: 0, end: 1}), 'invalid document')
   // Sparse page arrays are rejected like the baseline did.
   throwsClean(() => anchor({...doc, pages: [, 'x']}, {page: 2, start: 0, end: 1}), 'invalid document') // eslint-disable-line no-sparse-arrays
 })

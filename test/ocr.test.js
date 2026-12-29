@@ -51,6 +51,9 @@ test('OCR rejects incomplete quads before accepting a page and reads each coordi
     throwsClean(() => applyOcrResults(mixed, [result(quad)]), 'invalid OCR result')
     await assert.rejects(createOcrAdapter(() => result(quad))(mixed), /^Error: OCR failed$/)
   }
+  for (const results of [Array(1), [{...result(points), spans: Array(1)}], [{...result(points), ambiguities: Array(1)}]]) {
+    throwsClean(() => applyOcrResults(mixed, results), 'invalid OCR result')
+  }
   const reads = points.map(() => 0)
   const quad = [...points]
   points.forEach((n, i) => Object.defineProperty(quad, i, {get: () => ++reads[i] === 1 ? n : NaN}))
@@ -114,7 +117,8 @@ test('stored OCR evidence is checked as strictly as new OCR evidence, with the d
   const cases = {
     text: ['Another text', 7], confidence: ['1', NaN, -0.1, 1.1, null, undefined, 1n],
     ambiguities: [null, 'x', [null], [''], [3], [{}], Array(1), {length: 0}],
-    spans: [null, 'x', [null], [42], [[]], holes, Array(1), {length: 0}, [{...span, start: -1}], [{...span, start: 0.5}], [{...span, end: 0}],
+    spans: [Object.setPrototypeOf(Array(1), [span]), null, 'x', [null], [42], [[]], holes, Array(1), {length: 0},
+      [{...span, start: -1}], [{...span, start: 0.5}], [{...span, end: 0}],
       [{...span, end: 15}], [{...span, confidence: '1'}], [{...span, confidence: 2}], [{start: 0, end: 9}], [{...span, start: 5}, span]],
   }
   const calls = [map => pdfSource(map, identity), map => relocatePdf(original, map, identity), map => resolvePdf(original, map, identity),

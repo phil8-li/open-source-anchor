@@ -435,6 +435,8 @@ test('review regression: coordinates past the PDF real-number limit never become
   const withQuad = quad => ({...ext, pages: [{...ext.pages[0], spans: [{...ext.pages[0].spans[0], quad}]}]})
   const points = ext.pages[0].spans[0].quad
   const range = {page: 1, start: 0, end: 4}
+  const spans = Object.setPrototypeOf(Array(1), ext.pages[0].spans)
+  throwsClean(() => highlight({...ext, pages: [{...ext.pages[0], spans}]}, range), 'invalid extraction')
   const inherited = Object.setPrototypeOf(Array(8), points)
   throwsClean(() => highlight(withQuad(inherited), range), 'invalid extraction')
   const sparse = Array(8)
@@ -454,6 +456,8 @@ test('review regression: coordinates past the PDF real-number limit never become
   assert.equal(edge.boxes[0].visibility, 'partial')
   // Extraction turns an item or page that would overflow into an explicit 'error' gap instead of non-finite numbers.
   for (const doc of [
+    docWith({list: [items[0], , items[0]]}),
+    docWith({view: Object.setPrototypeOf(Array(4), [0, 0, 200, 200])}),
     docWith({list: [{...items[0], transform: [1e300, 0, 0, 1e300, 1e300, 0]}]}),
     docWith({list: [{...items[0], width: 1e308, transform: [10, 0, 0, 10, 1e308, 50]}]}),
     docWith({list: [{...items[0], fontName: 'f'}], styles: {f: {ascent: 1e308, descent: -1e308}}}),

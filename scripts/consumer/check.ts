@@ -198,3 +198,23 @@ function checkReflow(v2: Source, v3: Source, ex: PdfExtraction, oldEx: PdfExtrac
   }
 }
 void checkReflow
+
+import {resolveBatch, relocateBatch} from 'open-source-anchor'
+import {resolvePdfBatch, relocatePdfBatch, revalidatePdfBatch} from 'open-source-anchor/pdf'
+import type {PdfConfirmation, PdfValidation} from 'open-source-anchor/pdf'
+function batches(extraction: PdfExtraction, decisions: readonly PdfConfirmation[]): void {
+  const identity = {scope: 'demo', id: 'report', version: '2'}
+  const refs = [ref, ref] as const
+  const checked: ResolveResult[] = resolveBatch(refs, doc)
+  const listed = relocateBatch(refs, doc, {includeContext: true})
+  const saved: PdfValidation[] = resolvePdfBatch(decisions.map(d => d.anchor), extraction, identity)
+  const results: (ResolveResult | NeedsExtraction | PdfValidation)[] = resolvePdfBatch(refs, extraction, identity)
+  const reviews: PdfReview[] = relocatePdfBatch(refs, extraction, identity, {includeSameRevision: true})
+  const validated: PdfValidation[] = revalidatePdfBatch(decisions, extraction, identity)
+  // @ts-expect-error only complete confirmation records can be revalidated
+  revalidatePdfBatch(refs, extraction, identity)
+  // @ts-expect-error an ordinary PDF batch may reopen a saved review
+  const alwaysListed: PdfReview[] = relocatePdfBatch(refs, extraction, identity)
+  void [checked, listed, saved, results, reviews, validated, alwaysListed]
+}
+void batches

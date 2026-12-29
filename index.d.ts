@@ -121,3 +121,8 @@ export type ReflowConfirmation = Readonly<{
 export function relocateReflow(ref: Anchor | AnchorSpan, doc: Source, options?: RelocateReflowOptions): ReflowReview
 export function confirmReflow(ref: Anchor | AnchorSpan, doc: Source, choice: ReflowSuggestion,
   options?: {unreadPages?: readonly number[]}): ReflowConfirmation
+
+/** Like resolve for each anchor, in order, on one source snapshot. A sparse or non-array list throws 'invalid batch'. */
+export function resolveBatch(refs: readonly Anchor[], doc: Source): ResolveResult[]
+/** Like relocate for each anchor, with independent results and a per-anchor candidate limit. */
+export function relocateBatch(refs: readonly Anchor[], doc: Source, options?: RelocateOptions): RelocationReview[]

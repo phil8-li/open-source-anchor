@@ -63,7 +63,6 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 
 ## Key facts & verified measurements
 
-- **Tests:** 229 Node tests (`npm test`)
 - **Dependencies:** 0 runtime dependencies; optional peers `pdfjs-dist@^6.5.438` and `react@^18.0.0 || ^19.0.0`
 - **Entry points:** 6 typed ESM exports (`.`, `./w3c`, `./pdf`, `./ocr`, `./viewer`, `./react`)
 - **Glyph highlight accuracy:** 0.00 pt max inner-edge error vs. 13.33 pt uniform advance; 0 pt painted-ink overhang on embedded Latin, Chinese, rotated, table, and vertical fixtures across Chromium 138, Firefox 139, and WebKit 18.5 on Linux
@@ -74,7 +73,7 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 | Surface | Status | Verification source |
 | --- | --- | --- |
 | Node.js 22.12.0, 22.x, 24.x (Ubuntu Linux) | Verified | CI matrix (.github/workflows/ci.yml) including strict TypeScript 5.8.3 NodeNext, offline install without peers, and optional pdfjs-dist@6.5.438 + React checks |
-| Node.js 24.x (macOS arm64) | Verified locally | 150/150 tests passing on 2026-12-25; 200-page revalidation benchmark on Node 24.22.3 |
+| Node.js 24.x (macOS arm64) | Verified locally | 200-page revalidation benchmark on Node 24.22.3 |
 | Browsers — Chromium 138, Firefox 139, WebKit 18.5 (Linux) | Verified | CI browser suite (.github/workflows/browsers.yml): review-check.mjs and overlay-error.mjs painted-ink measurements |
 | Optional peers: pdfjs-dist@6.5.438, react@18/19 | Verified (optional) | Marked optional in peerDependenciesMeta; core and ./w3c run offline with zero peers installed (PDF.js 6.5.438 targets Node >=22.13 or >=24) |
 | Windows | Untested in CI | Explicitly documented in docs/ARCHITECTURE.md Residual Risks |
@@ -85,7 +84,7 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 - Only pdfjs-dist@6.5.438 is exercised; PDF.js byte extraction targets Node >=22.13 or >=24 while core and ./w3c require Node >=22.12.0.
 - uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is a distinct character sequence and is not counted.
 - A populated text layer does not guarantee a page contains no unrecognized image text, and PDF.js silently repairs some damaged PDFs without reporting dropped text.
-- Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; complex shaping, ligatures, adjusted letter spacing, and scans without geometry fall back explicitly (uniform-fallback or no overlay).
+- Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; aligned runs support adjusted spacing and whole ligatures. Split ligatures are approximate, and scans without geometry have no overlay.
 - Extraction fingerprints use a portable non-cryptographic digest to detect accidental extraction drift; they are neither file hashes nor cryptographic authentication.
 - Core entry points have no password option; password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.
 - Native substring search has no formal worst-case complexity bound, and Windows is not covered in CI.
@@ -153,7 +152,7 @@ Use relocatePdf and revalidatePdfConfirmation rather than plain-text search. Sca
 
 ### How does Open Source Anchor compute glyph-accurate PDF highlight rectangles across rotation, CropBox, UserUnit, and vertical CJK text?
 
-highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), labeling adjusted-spacing cases explicitly as uniform-fallback.
+highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), measuring adjusted spacing when glyph runs align.
 
 ### How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?
 

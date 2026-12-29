@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Older confirmations survive relocation when the quote matches and PDF revalidation succeeds.
+- Unchanged extraction updates preserve pending and completed OCR, matches and the current page. Document switches and omitted React callbacks no longer reuse old handlers.
+- Changing document identity without a replacement source clears the old review. Unreadable extractions show a fixed error.
+- Review inputs are copied before use. Empty glyph cells fall back to approximate highlights.
+- The static demo includes transitive imports. All example confirmations wait for a selection. Packaged requirements omit test counts.
+
+### Changed
+
+- Rejections without a stored reference now reopen because a reused quote ID alone cannot identify the rejected text.
+
 ## 0.5.0 — private review build
 
 - Added: reflow-tolerant relocation suggestions (`relocateReflow`, `confirmReflow` on `open-source-anchor`;
@@ -12,9 +26,7 @@
   reflow review, prominent unread-page banners, full keyboard operation, light/dark themes, reduced motion, and a
   minimal `/demo/dropin/` example.
 - Added: single-pass batch verification and relocation (`resolveBatch`, `relocateBatch` in `open-source-anchor`;
-  `resolvePdfBatch`, `relocatePdfBatch`, `revalidatePdfBatch` in `open-source-anchor/pdf`; see [docs/BATCH.md](docs/BATCH.md))
-  achieving >150x speedup over sequential calls on 10,000 references against 2,000,000 code points with identical
-  outcomes and PDF coverage.
+  `resolvePdfBatch`, `relocatePdfBatch`, `revalidatePdfBatch` in `open-source-anchor/pdf`; see [docs/BATCH.md](docs/BATCH.md)).
 - Improved: PDF highlight geometry now measures letter/word/horizontal spacing (`Tc`, `Tw`, `Tz`), `TJ` kerning, whole
   ligatures, pure monotonic RTL runs, and vertical `/W2` glyph origins (`positions` and `shifts` on `PdfSpan`), while
   explicitly reporting `precisionReason` (`split-ligature`, `mixed-direction`, `rotated-glyph`, `unsupported-font`,

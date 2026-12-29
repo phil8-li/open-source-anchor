@@ -210,3 +210,25 @@ test('adjusted cells follow the declared transform; mismatched origins decline m
     else assert.equal(cell(map, 1).precisionReason, 'unmatched-text')
   }
 })
+
+test('empty glyph cells lose precision', async () => {
+  const map = structuredClone(await measure([item('cat', 15)], show(...[...'cat'].map(c => glyph(c)))))
+  const span = map.pages[0].spans[0]
+  delete span.advances
+  span.positions = [0, 0, 0.3, 0.6, 0.6, 1]
+  const box = cell(map, 0)
+  assert.deepEqual([box.normalized.width > 0, box.geometryPrecision, box.approximated], [true, 'uniform-fallback', true])
+  span.positions[1] = 1e-10
+  assert.equal(cell(map, 0).approximated, true, 'rounding must not leave a zero-width glyph claim')
+  span.positions[1] = 0.3
+  span.dir = 'ttb'
+  span.shifts = [0, 0, 0, 1, 0, 1]
+  assert.equal(cell(map, 0).approximated, true)
+})
+
+test('zero advance selection is approximate', async () => {
+  const map = structuredClone(await measure([item('cat', 15)], show(...[...'cat'].map(c => glyph(c)))))
+  map.pages[0].spans[0].advances = [0, 1, 1]
+  const box = cell(map, 0)
+  assert.ok(box.approximated && box.normalized.width > 0)
+})

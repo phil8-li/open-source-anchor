@@ -24,3 +24,6 @@ assert.match(ssr, /aria-label="PDF quotation review"/)
 assert.match(ssr, /osa-viewer-ssr/)
 assert.match(ssr, /not fully read/)
 assert.match(ssr, /Sample quote/)
+
+const {review} = await import('./react-starter.mjs')
+assert.match(renderToStaticMarkup(review), /Rain — needsChoice/)

@@ -2,7 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn, spawnSync} from 'node:child_process'
-import {existsSync, readFileSync} from 'node:fs'
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
@@ -126,4 +128,39 @@ test('the demo server answers for every module that its pages import', async () 
     }
     for (const file of ['pdf.js', 'internal/text.js', 'demo/review/host.js']) assert.ok(seen.has(origin + file), `${file} was followed`)
   } finally { server.kill() }
+})
+
+test('reflow example waits for selection', t => {
+  const example = read('example.mjs')
+  assert.doesNotMatch(example, /suggestions\[0\]/)
+  const dir = mkdtempSync(join(tmpdir(), 'example-coverage-'))
+  t.after(() => rmSync(dir, {recursive: true, force: true}))
+  const result = spawnSync(process.execPath, ['example.mjs'], {
+    encoding: 'utf8', env: {...process.env, NODE_V8_COVERAGE: dir},
+  })
+  assert.equal(result.status, 0, result.stderr)
+  for (const prefix of ['A', 'Longer', '42', 'a-b', 'café', 'index', 'Appendix B', '🌊', 'e\u0301', '']) {
+    const variant = example.replace('Appendix:', prefix + ':').replace('Copy:', prefix + ':')
+    const run = spawnSync(process.execPath, ['--input-type=module'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)), input: variant,
+      encoding: 'utf8', env: {...process.env, NODE_V8_COVERAGE: dir},
+    })
+    assert.equal(run.status, 0, run.stderr)
+    assert.match(run.stdout, /PDF reflow suggestions:/)
+  }
+  const scripts = readdirSync(dir).flatMap(file => JSON.parse(readFileSync(join(dir, file), 'utf8')).result)
+  for (const name of ['confirmReflow', 'confirmPdfReflow', 'confirmRelocation', 'confirmPdfRelocation']) {
+    const calls = scripts.flatMap(script => script.functions).filter(fn => fn.functionName === name)
+    assert.ok(calls.length, `Missing coverage for ${name}`)
+    for (const fn of calls) assert.equal(fn.ranges[0].count, 0, name)
+  }
+  assert.match(result.stdout, /Reflow suggestions: 1/)
+  assert.doesNotMatch(result.stdout, /Reflow confirmed|PDF reflow confirmed/)
+})
+
+test('packaged Markdown omits suite and per-file test counts', () => {
+  const counts = /\b\d+\s+(?:Node )?tests\b|\.test\.js\s*\(\d+\)/gi
+  const found = ['README.md', 'CHANGELOG.md', ...PUBLIC_DOCS].flatMap(file =>
+    [...read(file).matchAll(counts)].map(match => [file, match[0]]))
+  assert.deepEqual(found, [])
 })

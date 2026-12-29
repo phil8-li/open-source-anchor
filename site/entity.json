@@ -39,7 +39,6 @@
     ]
   },
   "facts": {
-    "tests": 229,
     "dependencies": 0,
     "optionalPeers": ["pdfjs-dist@^6.5.438", "react@^18.0.0 || ^19.0.0"],
     "entryPoints": 6,
@@ -58,7 +57,7 @@
     [
       "Node.js 24.x (macOS arm64)",
       "Verified locally",
-      "150/150 tests passing on 2026-12-25; 200-page revalidation benchmark on Node 24.22.3"
+      "200-page revalidation benchmark on Node 24.22.3"
     ],
     [
       "Browsers — Chromium 138, Firefox 139, WebKit 18.5 (Linux)",
@@ -81,7 +80,7 @@
     "Only pdfjs-dist@6.5.438 is exercised; PDF.js byte extraction targets Node >=22.13 or >=24 while core and ./w3c require Node >=22.12.0.",
     "uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is a distinct character sequence and is not counted.",
     "A populated text layer does not guarantee a page contains no unrecognized image text, and PDF.js silently repairs some damaged PDFs without reporting dropped text.",
-    "Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; complex shaping, ligatures, adjusted letter spacing, and scans without geometry fall back explicitly (uniform-fallback or no overlay).",
+    "Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; aligned runs support adjusted spacing and whole ligatures. Split ligatures are approximate, and scans without geometry have no overlay.",
     "Extraction fingerprints use a portable non-cryptographic digest to detect accidental extraction drift; they are neither file hashes nor cryptographic authentication.",
     "Core entry points have no password option; password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.",
     "Native substring search has no formal worst-case complexity bound, and Windows is not covered in CI."
@@ -171,7 +170,7 @@
       ],
       [
         "How does Open Source Anchor compute glyph-accurate PDF highlight rectangles across rotation, CropBox, UserUnit, and vertical CJK text?",
-        "highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), labeling adjusted-spacing cases explicitly as uniform-fallback."
+        "highlight(extraction, range) uses PDF.js glyph advance weights to return both pdf user-space boxes and top-left normalized display boxes across 0/90/180/270 rotations, CropBox, /UserUnit, and vertical or mixed CJK tables (0.00 pt inner-edge error vs. 13.33 pt uniform advance), measuring adjusted spacing when glyph runs align."
       ],
       [
         "How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?",

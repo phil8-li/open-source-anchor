@@ -15,7 +15,7 @@ open `/demo/review/`; [the integration guide](INTEGRATION.md) explains each part
 
 Reproduce SA-16: capture “Synthetic field report” in the version that is open, then call `relocatePdf` for that same version. In
 0.4.0 it lists nothing, so nothing can be confirmed. With `includeSameRevision` it lists the place; the last lines of
-[the example](../example.mjs) also show the new decision after page 2 is read.
+[the example](../example.mjs) show both candidates after page 2 is read.
 
 Review focus: `internal/glyphs.js` pairs text items with operators and detects lost text; `demo/review/host.js` holds the
 storage contract and must never keep a password. Every decision there names `{reviewId, revision}`; do not go back to the number alone.

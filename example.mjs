@@ -21,16 +21,21 @@ const v2 = {...doc, version: '2', pages: ['A 🌍 result', 'Appendix: A 🌍 res
 const review = relocate(ref, v2, {includeContext: true, maxContextChars: 4})
 console.log('SA-07 review', review.status, JSON.stringify(review.candidates.map(({page, start, end, prefix, suffix}) =>
   ({page, start, end, prefix, suffix}))))
-const {anchor: moved} = confirmRelocation(ref, v2, review.candidates[1])
-console.log('SA-07 confirmed', JSON.stringify(moved), resolve(moved, v2).status)
+const onExactChoice = choice => confirmRelocation(ref, v2, choice)
+void onExactChoice
 
 // Reflow relocation: follow a passage across a hyphenated line break and page split, then confirm explicitly.
 const proseV1 = {scope: 'demo', id: 'guide', version: '1', pages: ['The observatory dome glows at dusk.']}
 const proseRef = anchor(proseV1, {page: 1, start: 0, end: proseV1.pages[0].length})
 const proseV2 = {...proseV1, version: '2', pages: ['The obser-\nvatory dome', 'glows at dusk.']}
 const reflowReview = relocateReflow(proseRef, proseV2, {origin: proseV1})
-const reflowConfirmed = confirmReflow(proseRef, proseV2, reflowReview.suggestions[0])
-console.log('Reflow confirmed', JSON.stringify(reflowConfirmed.transforms), reflowConfirmed.segments.length, Boolean(reflowConfirmed.span))
+console.log('Reflow suggestions:', reflowReview.suggestions.length)
+// Wire each suggestion's Confirm button to its own handler. Listing never selects one.
+const reflowChoices = reflowReview.suggestions.map(suggestion => ({
+  segments: suggestion.segments,
+  onConfirmClick: () => confirmReflow(proseRef, proseV2, suggestion),
+}))
+void reflowChoices
 
 // SA-06: optional PDF.js adapter. Runs when pdfjs-dist is installed; otherwise reports that it is missing.
 const {extractPdfBytes, highlight, pdfSource, resolvePdf, relocatePdf, confirmPdfRelocation, revalidatePdfConfirmation,
@@ -57,26 +62,36 @@ try {
   const onHumanChoice = choice => confirmPdfRelocation(firstPage, scanned, identity('scan'), choice, {humanSelected: true})
   void onHumanChoice
 
-  // SA-16: a person selects a passage in version 1 and confirms it there. Later page 2 is read and holds a copy.
+  // SA-16: list a passage for review in its own version. Later page 2 is read and holds a copy.
   const v1 = {scope: 'demo', id: 'field-report', version: '1'}
   const here = {includeSameRevision: true}
   const selected = anchor(pdfSource(scanned, v1), {page: 1, start: 0, end: 22})
-  const same = (a, b) => ['page', 'start', 'end'].every(key => a[key] === b[key])
-  // The selection was the person's choice. The other candidates, if any, are copies to show next to it.
-  const chosen = relocatePdf(selected, scanned, v1, here).candidates.find(c => same(c, c.from))
-  const stored = JSON.stringify(confirmPdfRelocation(selected, scanned, v1, chosen, {humanSelected: true}))
-  const decision = JSON.parse(stored)
-  console.log('SA-16 confirmed in its own version', decision.anchor.version, decision.coverage, revalidatePdfConfirmation(decision, scanned, v1).status)
+  const initial = relocatePdf(selected, scanned, v1, here)
+  console.log('Same revision:', initial.status, initial.coverage, initial.candidates.length)
+  const onSameRevisionChoice = choice => {
+    const decision = confirmPdfRelocation(selected, scanned, v1, choice, {humanSelected: true})
+    return JSON.stringify(decision)
+  }
+  void onSameRevisionChoice
+
   const read = applyOcrResults(scanned, [{page: 2, text: 'Copy: Synthetic field report', confidence: 1, ambiguities: [], spans: []}])
-  const check = revalidatePdfConfirmation(decision, read, v1)
-  const again = relocatePdf(decision.anchor, read, v1, here)
-  console.log('SA-16 after page 2 was read', check.status, check.reasons.includes('duplicateQuoteRevealed'), again.status,
+  // If a person previously chose a match, revalidate that saved decision before use.
+  const checkSaved = stored => revalidatePdfConfirmation(JSON.parse(stored), read, v1)
+  void checkSaved
+  const again = relocatePdf(selected, read, v1, here)
+  console.log('After reading page 2:', again.status, again.coverage,
     JSON.stringify(again.candidates.map(({page, start, end}) => ({page, start, end}))))
 
   // PDF reflow: suggestions stay unverified (uniquenessProven: false) and revalidate against the current extraction.
   const pdfReflow = relocatePdfReflow(selected, read, v1, here)
-  const pdfReflowDecision = confirmPdfReflow(selected, read, v1, pdfReflow.suggestions[0], {humanSelected: true})
-  console.log('PDF reflow', pdfReflow.status, pdfReflowDecision.uniquenessProven, revalidatePdfReflow(pdfReflowDecision, read, v1).status)
+  const pdfChoices = pdfReflow.suggestions.map(suggestion => ({
+    segments: suggestion.segments,
+    onConfirmClick() {
+      const saved = confirmPdfReflow(selected, read, v1, suggestion, {humanSelected: true})
+      return saved.status === 'confirmed' ? revalidatePdfReflow(saved, read, v1) : saved
+    },
+  }))
+  console.log('PDF reflow suggestions:', pdfChoices.length)
 } catch (error) {
   if (error.message !== 'pdfjs-dist is not installed') throw error
   console.log('SA-06 skipped: pdfjs-dist is not installed (optional peer dependency)')

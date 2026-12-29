@@ -3,10 +3,11 @@
 // All dynamic text is written via textContent or SVG text nodes; no HTML string parsing is used.
 import * as pdfApi from '../pdf.js'
 import {fingerprint, seal} from './coverage.js'
+import {snapshot, stable} from './reflow.js'
 import {readSpan} from './span.js'
 import {
   denseCopy, fail, intWithin, isObject, isRecord, isText, isWellFormedString,
-  keysWithin, ownFields, sliceCodePoints,
+  keysWithin, ownFields, readAnchor, sliceCodePoints,
 } from './text.js'
 
 const {confirmPdfRelocation, extractPdf, highlight, loadPdfJs, pdfSource, relocatePdf, revalidatePdfConfirmation} = pdfApi
@@ -14,8 +15,8 @@ const {confirmPdfRelocation, extractPdf, highlight, loadPdfJs, pdfSource, reloca
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const INPUT_KEYS = new Set(['extraction', 'document', 'quotes', 'decisions', 'maxCandidates'])
 const QUOTE_KEYS = new Set(['id', 'ref', 'label', 'originExtraction'])
-const CONFIRMED_KEYS = new Set(['quoteId', 'type', 'decision'])
-const REJECTED_KEYS = new Set(['quoteId', 'type', 'version', 'extractionId'])
+const CONFIRMED_KEYS = new Set(['quoteId', 'type', 'decision', 'ref'])
+const REJECTED_KEYS = new Set(['quoteId', 'type', 'version', 'extractionId', 'ref'])
 const VIEWER_KEYS = new Set([
   'extraction', 'pdf', 'pdfjs', 'pdfDocument', 'renderPage', 'theme', 'scale', 'styles',
   'document', 'quotes', 'decisions', 'maxCandidates', 'onConfirm', 'onReject', 'onReopen', 'onRequestOcr',
@@ -615,6 +616,7 @@ const injectedRoots = new WeakMap()
 
 function defaultHooks() {
   return {
+    snapshotOrigin: reviewExtraction,
     relocatePdfReflow: typeof pdfApi.relocatePdfReflow === 'function' ? pdfApi.relocatePdfReflow : undefined,
     confirmPdfReflow: typeof pdfApi.confirmPdfReflow === 'function' ? pdfApi.confirmPdfReflow : undefined,
     revalidatePdfReflow: typeof pdfApi.revalidatePdfReflow === 'function' ? pdfApi.revalidatePdfReflow : undefined,
@@ -648,14 +650,88 @@ function unreadPagesOf(extraction) {
   return unread
 }
 
-function readQuotes(rawQuotes, source) {
+function copySpan(span) {
+  if (!isRecord(span)) fail('invalid extraction')
+  const {start, end, dir, precisionReason, quad, advances, positions, shifts} = span
+  const copy = {start, end, dir, precisionReason, quad: denseCopy(quad) ?? fail('invalid extraction')}
+  if (advances !== undefined) copy.advances = denseCopy(advances)
+  if (positions !== undefined) copy.positions = denseCopy(positions)
+  if (shifts !== undefined) copy.shifts = denseCopy(shifts)
+  return copy
+}
+
+// Match, fingerprint and draw the same page data.
+function reviewExtraction(raw) {
+  try { return copyExtraction(raw) } catch { fail('invalid extraction') }
+}
+
+function copyExtraction(raw) {
+  if (!isRecord(raw)) fail('invalid extraction')
+  const {pageCount, truncated, needsExtraction, pages, extractionId} = raw
+  const copy = denseCopy(pages, pageCount, value => {
+    if (!isRecord(value)) fail('invalid extraction')
+    const {page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr, label, size} = value
+    if (ocr !== undefined && !isRecord(ocr)) fail('invalid extraction')
+    return {page, status, reason, rotation, userUnit, incompleteText, text, label,
+      spans: denseCopy(spans, undefined, copySpan),
+      size: size && {width: size.width, height: size.height},
+      view: Array.isArray(view) ? denseCopy(view) : view,
+      ocr: ocr === undefined ? undefined : {
+        text: ocr.text, confidence: ocr.confidence, ambiguities: denseCopy(ocr.ambiguities),
+        spans: denseCopy(ocr.spans, undefined, span => {
+          if (!isRecord(span)) fail('invalid extraction')
+          return {start: span.start, end: span.end, confidence: span.confidence}
+        }),
+      }}
+  })
+  return {pageCount, truncated, needsExtraction: denseCopy(needsExtraction), pages: copy, extractionId}
+}
+
+// Track the host input separately from the richer extraction returned by OCR.
+// Strings are immutable, so comparing them needs no hashing or geometry copies.
+function extractionShape({pageCount, pages}) {
+  return denseCopy(pages, pageCount, ({text, spans}) => ({text, count: spans?.length}))
+}
+
+function snapshotRef(ref) {
+  if (!isRecord(ref)) fail('invalid quotes')
+  if ('segments' in ref && !('quote' in ref)) {
+    const {scope, id, version, segments} = ref
+    return readSpan({scope, id, version, segments}, {scope, id})
+  }
+  // Keep coverage on saved PDF anchors so relocation still revalidates them.
+  return 'decisionId' in ref || 'coverage' in ref ? snapshot(ref) : plainAnchorOf(ref)
+}
+
+function originalRef(ref) {
+  return isSpanRef(ref) ? ref : plainAnchorOf(ref)
+}
+
+function matchesOriginal(entry, ref) {
+  if (entry.ref && stable(entry.ref) !== stable(originalRef(ref))) return false
+  if (entry.type === 'rejected') return true
+  const saved = entry.decision
+  if (saved.method !== 'reflow') {
+    if (isSpanRef(ref) || saved.anchor?.quote !== ref.quote) return false
+    // Legacy records only store the target. Coordinates can move across revisions.
+    return Boolean(entry.ref) || saved.anchor.version !== ref.version ||
+      stable(plainAnchorOf(saved.anchor)) === stable(plainAnchorOf(ref))
+  }
+  const segments = (isSpanRef(ref) ? ref.segments : [ref]).map(({page, start, end, quote}) =>
+    ({page, start, end, quote}))
+  return saved.scope === ref.scope && saved.id === ref.id &&
+    stable(saved.from) === stable({version: ref.version, segments})
+}
+
+function readQuotes(rawQuotes, source, snapshotOrigin) {
   const seen = new Set()
   const list = denseCopy(rawQuotes, undefined, item => {
     const q = ownFields(item)
     if (!q || !keysWithin(q, QUOTE_KEYS) || !isText(q.id) || seen.has(q.id)) fail('invalid quotes')
     if (q.label !== undefined && !isWellFormedString(q.label)) fail('invalid quotes')
-    if (!isRecord(q.ref)) fail('invalid quotes')
+    q.ref = snapshotRef(q.ref)
     if (q.originExtraction !== undefined) {
+      if (snapshotOrigin) q.originExtraction = snapshotOrigin(q.originExtraction)
       pdfSource(q.originExtraction, {scope: 'local', id: 'origin', version: 'origin'})
       if (q.originExtraction.extractionId !== fingerprint(q.originExtraction)) fail('invalid extraction')
     }
@@ -682,15 +758,20 @@ function readDecisions(rawDecisions) {
   const list = denseCopy(rawDecisions, undefined, item => {
     const d = ownFields(item)
     if (!d || !isText(d.quoteId) || map.has(d.quoteId)) fail('invalid decisions')
+    if (d.ref !== undefined) {
+      const ref = snapshotRef(d.ref)
+      d.ref = isSpanRef(ref) ? ref : readAnchor(ref, ref)
+      if (!isText(ref.scope) || !isText(ref.id)) fail('invalid decisions')
+    }
     if (d.type === 'confirmed') {
       if (!keysWithin(d, CONFIRMED_KEYS) || !isRecord(d.decision)) fail('invalid decisions')
-      map.set(d.quoteId, {quoteId: d.quoteId, type: 'confirmed', decision: d.decision})
+      try { d.decision = snapshot(d.decision) } catch { fail('invalid decisions') }
     } else if (d.type === 'rejected') {
       if (!keysWithin(d, REJECTED_KEYS) || !isText(d.version) || !isText(d.extractionId)) fail('invalid decisions')
-      map.set(d.quoteId, {quoteId: d.quoteId, type: 'rejected', version: d.version, extractionId: d.extractionId})
     } else {
       fail('invalid decisions')
     }
+    map.set(d.quoteId, {...d})
     return d.quoteId
   })
   if (!list) fail('invalid decisions')
@@ -701,13 +782,14 @@ function readDecisions(rawDecisions) {
 export function computeReviewStateWith(input, hooks = defaultHooks()) {
   const fields = ownFields(input)
   if (!fields || !keysWithin(fields, INPUT_KEYS)) fail('invalid options')
-  const {extraction, document: rawDoc, quotes: rawQuotes, decisions: rawDecisions, maxCandidates: rawMax} = fields
+  const {extraction: rawExtraction, document: rawDoc, quotes: rawQuotes, decisions: rawDecisions, maxCandidates: rawMax} = fields
   if (rawMax !== undefined && !validMaxCandidates(rawMax)) fail('invalid options')
   const maxCandidates = rawMax ?? DEFAULT_MAX_CANDIDATES
+  const extraction = reviewExtraction(rawExtraction)
   const source = pdfSource(extraction, rawDoc)
   if (extraction.extractionId !== fingerprint(extraction)) fail('invalid extraction')
   const identity = {scope: source.scope, id: source.id, version: source.version}
-  const quotes = readQuotes(rawQuotes, source)
+  const quotes = readQuotes(rawQuotes, source, hooks?.snapshotOrigin)
   const decisions = readDecisions(rawDecisions)
   const unreadPages = unreadPagesOf(extraction)
   const coverage = !extraction.truncated && unreadPages.length === 0 ? 'complete' : 'partial'
@@ -755,7 +837,10 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
     let status = matches.length > 0 ? 'needsChoice' : (coverage === 'partial' ? 'needsExtraction' : 'missing')
     let reasons = []
 
-    if (decision?.type === 'confirmed') {
+    if (decision && !matchesOriginal(decision, quote.ref)) {
+      status = 'reopened'
+      reasons = ['staleCandidate']
+    } else if (decision?.type === 'confirmed') {
       if (decision.decision.method === 'reflow') {
         if (revalidateReflow) {
           const check = revalidateReflow(decision.decision, extraction, identity)
@@ -774,6 +859,7 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
       const changed = []
       if (decision.version !== identity.version) changed.push('sourceRevisionChanged')
       if (decision.extractionId !== extraction.extractionId) changed.push('extractionChanged')
+      if (!changed.length && !decision.ref) changed.push('staleCandidate')
       if (changed.length === 0) status = 'rejected'
       else { status = 'reopened'; reasons = changed }
     }
@@ -929,6 +1015,15 @@ function validateViewerOptions(raw, partial = false) {
   if (fields.maxCandidates !== undefined && !validMaxCandidates(fields.maxCandidates)) fail('invalid options')
   if (fields.renderPage !== undefined && typeof fields.renderPage !== 'function') fail('invalid options')
   if (!partial && (fields.document === undefined || fields.quotes === undefined)) fail('invalid options')
+  // Rendering and later click handlers must use the same reference as matching.
+  if (fields.quotes !== undefined) fields.quotes = denseCopy(fields.quotes, undefined, item => {
+    const q = ownFields(item) ?? fail('invalid quotes')
+    q.ref = snapshotRef(q.ref)
+    if (q.originExtraction !== undefined) q.originExtraction = reviewExtraction(q.originExtraction)
+    return q
+  }) ?? fail('invalid quotes')
+  if (fields.decisions !== undefined) fields.decisions = [...readDecisions(fields.decisions).values()]
+  if (fields.document !== undefined) fields.document = ownFields(fields.document) ?? fail('invalid document')
   return fields
 }
 
@@ -1776,17 +1871,54 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
     }
   }
 
-  async function loadSource() {
+  let inputShape
+  function contentChanged() {
+    if (!opts.extraction) return false
+    try {
+      const shape = extractionShape(opts.extraction)
+      return !shape || shape.length !== inputShape?.length || shape.some(({text, count}, i) =>
+        text !== inputShape[i].text || count !== inputShape[i].count)
+    } catch {
+      return true
+    }
+  }
+
+  async function loadSource(waitingForSource = false) {
     const seq = ++loadSeq
+    ++pageRenderSeq
+    for (const node of [paper, pageTitle, pageNav, pageTextBody, coverageBadge, quoteList, activeQuoteEl, matchList, live]) {
+      node.replaceChildren()
+    }
+    ocrBusy = false
+    activeExtraction = null
+    activePdfDoc = null
+    state = null
     canvasCache.clear()
     loadError = null
     actionError = null
     ocrError = null
+    // Snapshot the replacement before yielding to the previous PDF's cleanup.
+    let supplied
+    inputShape = null
     if (opts.extraction) {
-      if (ownedTask) await releaseOwnedTask()
-      activePdfDoc = opts.pdfDocument ?? null
-      activeExtraction = opts.extraction
+      try {
+        supplied = reviewExtraction(opts.extraction)
+        inputShape = extractionShape(supplied)
+      } catch {
+        loadError = 'Could not prepare review (invalid extraction).'
+        render({preserveFocus: false})
+        await releaseOwnedTask()
+        return
+      }
+    }
+    if (ownedTask) {
+      render({preserveFocus: false})
+      await releaseOwnedTask()
       if (destroyed || seq !== loadSeq) return
+    }
+    if (supplied) {
+      activePdfDoc = opts.pdfDocument ?? null
+      activeExtraction = supplied
       recompute({preserveFocus: false})
       const first = activeItem()
       if (first?.matches[0]?.ranges[0]?.page) {
@@ -1796,10 +1928,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       return
     }
     if (opts.pdfDocument) {
-      await releaseOwnedTask()
       activePdfDoc = opts.pdfDocument
-      activeExtraction = null
-      state = null
       render({preserveFocus: false})
       try {
         const extracted = await extractPdf(opts.pdfDocument)
@@ -1819,14 +1948,11 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       return
     }
     if (opts.pdf instanceof Uint8Array && opts.pdf.byteLength > 0) {
-      await releaseOwnedTask()
-      activePdfDoc = null
-      activeExtraction = null
-      state = null
       render({preserveFocus: false})
       let task = null
       try {
         const lib = opts.pdfjs ?? await loadPdfJs()
+        if (destroyed || seq !== loadSeq) return
         const copy = new Uint8Array(opts.pdf.byteLength)
         copy.set(opts.pdf)
         task = lib.getDocument({data: copy, isEvalSupported: false, verbosity: 0})
@@ -1853,11 +1979,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       }
       return
     }
-    await releaseOwnedTask()
-    activePdfDoc = null
-    activeExtraction = null
-    state = null
-    loadError = 'No PDF source was provided. Pass extraction, pdfDocument, or pdf bytes.'
+    if (!waitingForSource) loadError = 'No PDF source was provided. Pass extraction, pdfDocument, or pdf bytes.'
     render({preserveFocus: false})
   }
 
@@ -1891,7 +2013,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       announce(actionError)
       return
     }
-    const entry = {quoteId: item.id, type: 'confirmed', decision: result}
+    const entry = seal({quoteId: item.id, type: 'confirmed', ref: originalRef(spec.ref), decision: result})
     actionError = null
     if (!isControlled()) internalDecisions.set(item.id, entry)
     recompute({preferredFocus: isControlled() ? null : reopenBtn, preserveFocus: true})
@@ -1905,7 +2027,8 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
     const item = activeItem()
     if (!item || !state || !activeExtraction) return
     if (item.status !== 'needsChoice' && item.status !== 'reopened') return
-    const entry = {quoteId: item.id, type: 'rejected', version: state.document.version, extractionId: activeExtraction.extractionId}
+    const entry = seal({quoteId: item.id, type: 'rejected', ref: originalRef(activeQuoteSpec().ref),
+      version: state.document.version, extractionId: activeExtraction.extractionId})
     selectedMatchKey = null
     actionError = null
     if (!isControlled()) internalDecisions.set(item.id, entry)
@@ -1943,16 +2066,17 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       ocrBusy = false
       if (updated && isRecord(updated)) {
         // Validate before replacing.
+        const nextExtraction = reviewExtraction(updated)
         computeReviewStateWith({
-          extraction: updated,
+          extraction: nextExtraction,
           document: opts.document,
           quotes: opts.quotes,
           decisions: activeDecisions(),
           ...(opts.maxCandidates !== undefined ? {maxCandidates: opts.maxCandidates} : {}),
         }, hooks)
-        activeExtraction = updated
+        activeExtraction = nextExtraction
         for (const [p, cached] of canvasCache) {
-          const pm = updated.pages[p - 1]
+          const pm = nextExtraction.pages[p - 1]
           if (!pm || cached.key !== pageCacheKey(pm)) canvasCache.delete(p)
         }
         recompute({preserveFocus: true})
@@ -2031,25 +2155,33 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       if (destroyed) return
       const next = validateViewerOptions(changes, true)
       const prev = opts
+      const sources = ['extraction', 'pdfDocument', 'pdf']
       opts = {...opts, ...next}
+      const differentFile = prev.document?.scope !== opts.document?.scope || prev.document?.id !== opts.document?.id
+      const identityChanged = differentFile || prev.document?.version !== opts.document?.version
+      if (identityChanged || sources.some(key => next[key] != null && next[key] !== prev[key])) {
+        for (const key of sources) if (!Object.hasOwn(next, key)) delete opts[key]
+      }
       if (Object.hasOwn(next, 'theme') && next.theme !== prev.theme) themeOverride = null
-      if (prev.document && opts.document &&
-        (prev.document.scope !== opts.document.scope || prev.document.id !== opts.document.id)) {
+      if (identityChanged) {
+        for (const key of ['onConfirm', 'onReject', 'onReopen', 'onRequestOcr', 'renderPage']) {
+          if (!Object.hasOwn(next, key)) delete opts[key]
+        }
+      }
+      if (differentFile) {
         internalDecisions.clear()
         activeQuoteId = null
         selectedMatchKey = null
         currentPage = 1
-        ocrError = null
         actionError = null
       }
       if (Object.hasOwn(next, 'scale') || Object.hasOwn(next, 'renderPage')) canvasCache.clear()
-      const sourceChanged =
-        (Object.hasOwn(next, 'extraction') && next.extraction !== prev.extraction) ||
-        (Object.hasOwn(next, 'pdf') && next.pdf !== prev.pdf) ||
-        (Object.hasOwn(next, 'pdfjs') && next.pdfjs !== prev.pdfjs) ||
-        (Object.hasOwn(next, 'pdfDocument') && next.pdfDocument !== prev.pdfDocument)
-      if (sourceChanged) {
-        loadSource()
+      const sourceChanged = sources.some(key => opts[key] !== prev[key])
+      if (sourceChanged && !Object.hasOwn(next, 'renderPage')) delete opts.renderPage
+      if (identityChanged || sourceChanged || opts.pdfjs !== prev.pdfjs || contentChanged()) {
+        loadSource(identityChanged)
+      } else if (activeExtraction && !['quotes', 'decisions', 'maxCandidates'].some(key => Object.hasOwn(next, key))) {
+        render({preserveFocus: true})
       } else if (activeExtraction) {
         recompute({preserveFocus: true})
       } else {

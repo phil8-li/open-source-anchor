@@ -115,6 +115,42 @@ Read [the integration guide](docs/INTEGRATION.md) for the storage contract, the 
 product: identity, storage, permissions and OCR quality, and [batch verification](docs/BATCH.md) for checking thousands
 of references in one pass.
 
+### React starter
+
+In a React 18 or 19 app with matching `react-dom` and `<div id="root"></div>`, use this client entry.
+The synthetic reader keeps the example offline. Replace it with an open PDF.js document for your file.
+The viewer handles candidate lists, highlights and confirmation controls. Keep the full decision for revalidation.
+
+~~~javascript
+import {createElement} from 'react'
+import {createRoot} from 'react-dom/client'
+import {anchor} from 'open-source-anchor'
+import {extractPdf} from 'open-source-anchor/pdf'
+import {ReviewViewer} from 'open-source-anchor/react'
+
+const identity = {scope: 'notes', id: 'weather', version: '2'}
+const ref = anchor({...identity, version: '1', pages: ['Rain']}, {page: 1, start: 0, end: 4})
+const reader = {numPages: 1, getPage: async () => ({
+  view: [0, 0, 300, 200],
+  getTextContent: async () => ({items: [{str: 'Today: Rain', width: 66, height: 12,
+    transform: [12, 0, 0, 12, 20, 150]}]}),
+})}
+const extraction = await extractPdf(reader)
+const saved = new Map()
+const save = decision => saved.set(decision.quoteId, decision)
+export const review = createElement(ReviewViewer, {
+  document: identity, extraction, quotes: [{id: 'weather-note', ref}],
+  onConfirm: save, onReject: save, onReopen: id => saved.delete(id),
+})
+if (typeof document !== 'undefined') createRoot(document.getElementById('root')).render(review)
+~~~
+
+New viewer decisions include the original `ref`. Keep it with the decision. Without it, rejections reopen.
+An older exact confirmation must pass PDF revalidation and match the quote text. Its target page
+and offsets must match when the quote and target are in the same revision.
+When changing files, pass the new source and identity together. Supply `renderPage` with each new
+source that needs custom drawing. Pass both `extraction` and `pdfDocument` to use a precomputed map with a canvas.
+
 ## Entry points
 
 | Import | Requirement | Dependencies |

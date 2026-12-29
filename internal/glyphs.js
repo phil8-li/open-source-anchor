@@ -302,27 +302,22 @@ export function readGeometry(metrics, count, dir, quad) {
   if (weights !== undefined) return fallback
   const positions = denseCopy(raw, 2 * count)
   if (!positions?.every(inRange)) return fallback
-  let minF = Infinity, maxF = -Infinity, nonEmpty = false
+  let minF = Infinity, maxF = -Infinity
   for (let i = 0; i < positions.length; i += 2) {
-    if (positions[i] > positions[i + 1]) return fallback
-    if (positions[i] < positions[i + 1]) nonEmpty = true
+    if (positions[i] >= positions[i + 1]) return fallback
     minF = Math.min(minF, positions[i])
     maxF = Math.max(maxF, positions[i + 1])
   }
-  if (!nonEmpty) return fallback
   let shifts, minS = 0, maxS = 1
   if (sideways !== undefined) {
     shifts = denseCopy(sideways, 2 * count)
     if (dir !== 'ttb' || !shifts?.every(inRange)) return fallback
     minS = Infinity; maxS = -Infinity
-    let wide = false
     for (let i = 0; i < shifts.length; i += 2) {
-      if (shifts[i] > shifts[i + 1]) return fallback
-      if (shifts[i] < shifts[i + 1]) wide = true
+      if (shifts[i] >= shifts[i + 1]) return fallback
       minS = Math.min(minS, shifts[i])
       maxS = Math.max(maxS, shifts[i + 1])
     }
-    if (!wide) return fallback
   }
   if (quad) {
     const [blx, bly, brx, bry, trx, try_, tlx, tly] = quad
@@ -349,6 +344,7 @@ export function fractions(span, n, start, end, text) {
   const {positions, shifts, advances, dir} = span
   if (!positions) {
     let [f0, f1] = cumulative(advances, n, start, end)
+    if (f0 === f1) return fractions({dir, precisionReason: 'no-glyph-data'}, n, start, end)
     if (dir === 'rtl') [f0, f1] = [1 - f1, 1 - f0]
     return {f0, f1, low: 0, high: 1, precisionReason: span.precisionReason}
   }

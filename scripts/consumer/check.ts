@@ -229,13 +229,17 @@ function checkViewer(container: ReviewContainer, map: PdfExtraction): void {
     document: identity,
     quotes: [{id: 'q1', ref}],
     theme: 'auto',
-    onConfirm(decision: Extract<ReviewDecision, {type: 'confirmed'}>) { void decision.quoteId },
-    onReject(decision: Extract<ReviewDecision, {type: 'rejected'}>) { void decision.extractionId },
+    onConfirm(decision: Extract<ReviewDecision, {type: 'confirmed'}>) { void decision.quoteId; void decision.ref?.version },
+    onReject(decision: Extract<ReviewDecision, {type: 'rejected'}>) { void decision.extractionId; void decision.ref?.version },
     onReopen(quoteId: string) { void quoteId },
     async onRequestOcr(pages: readonly number[]) { void pages; return map },
   })
   handle.focusQuote('q1')
   handle.update({theme: 'dark', decisions: []})
+  handle.update({document: {...identity, id: 'next'}, extraction: map, quotes: []})
+  handle.update({extraction: map, renderPage: async (_page, canvas) => {
+    return {width: canvas.width, height: canvas.height}
+  }})
   // @ts-expect-error viewer handle has no programmatic confirm method
   handle.confirm()
   // @ts-expect-error theme is strictly auto | light | dark

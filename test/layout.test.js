@@ -501,3 +501,28 @@ test('SA-15: annotations can be nested, and each one has a font state of its own
   assert.equal(await read([...body, begin, form, broken, end]), true, 'after a form without an end the font is unknown')
   assert.equal(await read([...body, begin, form, good, formEnd, end, empty]), undefined)
 })
+
+test('annotation checks keep the first field value even when a later entry reuses the object', async () => {
+  const reused = key => {
+    const row = {}
+    return Object.defineProperties([], {
+      0: {get: () => Object.assign(row, {[key]: quote})},
+      1: {get: () => Object.assign(row, {[key]: ''})},
+    })
+  }
+  let reads = 0
+  const box = {checkBox: true, exportValue: quote, get fieldValue() { return reads++ ? 'Off' : quote }}
+  for (const entries of [reused('fieldValue'), [{options: reused('displayValue')}], [box]]) {
+    let methods = 0
+    const extraction = await extractPdf({numPages: 1, getPage: async () => ({
+      view: [0, 0, 100, 100],
+      getTextContent: async () => ({items: [{str: quote, transform: [10, 0, 0, 10, 5, 5]}]}),
+      get getAnnotations() { methods++; return async () => entries },
+    })})
+    const review = relocatePdf(ref, extraction, id)
+    assert.equal(review.coverage, 'partial')
+    assert.equal(review.uniquenessProven, false)
+    assert.equal(methods, 1)
+  }
+  assert.equal(reads, 1)
+})

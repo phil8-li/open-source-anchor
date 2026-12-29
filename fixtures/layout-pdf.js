@@ -35,9 +35,26 @@ FONTS.vertical = FONTS.embedded
 const NAMES = {embedded: 'F1', vertical: 'F2', latin: 'F3', chinese: 'F4'}
 
 /** Drawing operators for one run. With `only`, every other character is laid out but drawn invisibly (3 Tr). */
-function runOperators({font = 'embedded', x, y, size = 12, text, charSpacing = 0}, only) {
-  const codes = FONTS[font](text)
-  const show = (from, to) => (to > from ? `<${codes.slice(from, to).join('')}> Tj` : '')
+function runOperators({font = 'embedded', x, y, size = 12, text, paint = text, rtl, tj, charSpacing = 0}, only, unicode) {
+  const codes = FONTS[font](paint)
+  // A single painted glyph may represent several logical code points via ToUnicode. An isolated
+  // selection inside it still paints the whole glyph. For RTL, the PDF stream is in visual order.
+  if (only && paint !== text) {
+    const lengths = Array.from(paint, c => Array.from(unicode[c] ?? c).length)
+    let pos = rtl ? Array.from(text).length : 0
+    const visible = lengths.map(length => {
+      const start = rtl ? pos - length : pos
+      pos += rtl ? -length : length
+      return start < only.end && start + length > only.start
+    })
+    only = {start: visible.indexOf(true), end: visible.lastIndexOf(true) + 1}
+  }
+  const show = (from, to) => {
+    if (to <= from) return ''
+    const part = codes.slice(from, to)
+    if (!tj) return `<${part.join('')}> Tj`
+    return `[${part.map((code, i) => `<${code}> ${num(tj[from + i] ?? 0)}`).join(' ')}] TJ`
+  }
   const spacing = charSpacing ? `${num(charSpacing)} Tc ` : ''
   const body = only === undefined ? show(0, codes.length)
     : ['3 Tr', show(0, only.start), '0 Tr', show(only.start, only.end), '3 Tr', show(only.end, codes.length), '0 Tr'].join(' ')
@@ -49,13 +66,15 @@ function runOperators({font = 'embedded', x, y, size = 12, text, charSpacing = 0
  * @param {Array<{runs?: object[], rules?: number[][], image?: number[], rotate?: number, mediaBox?: number[],
  *   cropBox?: number[], raster?: object}>} spec.pages runs: {font, x, y, size, text}; rules: [x1, y1, x2, y2] lines;
  *   image: [x, y, width, height] of a grey block without text operators; raster: {box, width, height, gray} pixels
+ * @param {object} [spec.unicode] ToUnicode replacements for embedded glyphs. Use run.paint to specify visual glyphs.
+ * @param {object} [spec.w2] Vertical metrics keyed by embedded character: [w1y, vx, vy].
  * @param {number} [spec.rotate] default /Rotate
  * @param {number[]} [spec.mediaBox] default page box
  * @param {{page: number, run: number, start: number, end: number}} [spec.only] draw only these characters of one run.
  *   Layout does not change, so the ink on the page is exactly the ink of those characters.
  * @returns {Uint8Array}
  */
-export function layoutPdf({pages, rotate = 0, mediaBox = [0, 0, 420, 300], only}) {
+export function layoutPdf({pages, rotate = 0, mediaBox = [0, 0, 420, 300], only, unicode: replacements = {}, w2}) {
   const objects = []
   const add = (...parts) => (objects.push(parts), objects.length)
   const stream = (dict, data) => add(`<< ${dict} /Length ${data.length} >>\nstream\n`, data, '\nendstream')
@@ -70,10 +89,11 @@ export function layoutPdf({pages, rotate = 0, mediaBox = [0, 0, 420, 300], only}
     const descriptor = add(`<< /Type /FontDescriptor /FontName /OSAFIX+OSAFixtureSC ${flags} /Ascent ${ascent} ` +
       `/Descent ${descent} /CapHeight 733 /FontFile2 ${file} 0 R >>`)
     const entries = Object.entries(glyphs)
+    const vertical = w2 ? `/W2 [${Object.entries(w2).map(([c, triple]) => `${glyphs[c][0]} [${triple.map(num).join(' ')}]`).join(' ')}] ` : ''
     const cid = add(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /OSAFIX+OSAFixtureSC /CIDToGIDMap /Identity ` +
       `/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descriptor} 0 R ` +
-      `/DW 1000 /W [${entries.map(([, [gid, width]]) => `${gid} [${width}]`).join(' ')}] >>`)
-    const lines = entries.map(([c, [gid]]) => `<${hex4(gid)}> <${hex4(c.charCodeAt(0))}>`)
+      `/DW 1000 ${vertical}/W [${entries.map(([, [gid, width]]) => `${gid} [${width}]`).join(' ')}] >>`)
+    const lines = entries.map(([c, [gid]]) => `<${hex4(gid)}> <${(replacements[c] ?? c).split('').map(u => hex4(u.charCodeAt(0))).join('')}>`)
     const blocks = []
     for (let i = 0; i < lines.length; i += 100) {
       const part = lines.slice(i, i + 100)
@@ -107,7 +127,7 @@ export function layoutPdf({pages, rotate = 0, mediaBox = [0, 0, 420, 300], only}
   const kids = pages.map((page, p) => {
     let picture = ''
     const chosen = only?.page === p + 1 ? only : undefined
-    const operators = (page.runs ?? []).filter((_, r) => !only || r === chosen?.run).map(run => runOperators(run, chosen))
+    const operators = (page.runs ?? []).filter((_, r) => !only || r === chosen?.run).map(run => runOperators(run, chosen, replacements))
     if (!only) {
       for (const [x1, y1, x2, y2] of page.rules ?? []) {
         operators.push(`0.75 w ${num(x1)} ${num(y1)} m ${num(x2)} ${num(y2)} l S`)

@@ -233,15 +233,69 @@ test('SA-15: every cell of a mixed Chinese and English table follows the declare
   }
 })
 
-test('SA-15: letter spacing and merged runs still decline precision instead of inventing widths', async () => {
-  for (const runs of [[{x: 40, y: 200, size: 16, charSpacing: 1.5, text: 'ilWM'}],
-    [{x: 40, y: 200, size: 10, text: 'il'}, {x: 40 + 10 * (0.275 + 0.284), y: 200, size: 10, text: 'WM'}]]) {
-    const extraction = await extractPdfBytes(layoutPdf({pages: [{runs}]}))
-    assert.equal(extraction.pages[0].text, 'ilWM')
-    const [box] = highlight(extraction, {page: 1, start: 0, end: 2}).boxes
-    assert.equal(box.geometryPrecision, 'uniform-fallback')
-    assert.equal(box.approximated, true)
+test('SA-15: letter spacing moves origins without changing glyph widths; merged runs still decline precision', async () => {
+  const run = {x: 40, y: 200, size: 16, charSpacing: 1.5, text: 'ilWM'}
+  const spaced = await extractPdfBytes(layoutPdf({pages: [{runs: [run]}]}))
+  assert.equal(spaced.pages[0].text, run.text)
+  let pen = run.x
+  for (const [i, c] of Array.from(run.text).entries()) {
+    const [box] = highlight(spaced, {page: 1, start: i, end: i + 1}).boxes
+    assert.equal(box.geometryPrecision, 'glyph')
+    near(box.pdf[0], pen)
+    pen += cjkFont.glyphs[c][1] * run.size / 1000
+    near(box.pdf[2], pen)
+    pen += run.charSpacing
   }
+  const runs = [{x: 40, y: 200, size: 10, text: 'il'}, {x: 40 + 10 * (0.275 + 0.284), y: 200, size: 10, text: 'WM'}]
+  const merged = await extractPdfBytes(layoutPdf({pages: [{runs}]}))
+  assert.equal(merged.pages[0].text, 'ilWM')
+  const [box] = highlight(merged, {page: 1, start: 0, end: 2}).boxes
+  assert.equal(box.geometryPrecision, 'uniform-fallback')
+  assert.equal(box.approximated, true)
+  assert.equal(box.precisionReason, 'unmatched-text')
+})
+
+test('TJ, expanded ligatures and RTL use the painted cells in logical order after storage', async () => {
+  const pages = [
+    {text: '1234', tj: [60, -45, 35]},
+    {text: 'office', paint: 'oMce'},
+    {text: 'רוח', paint: 'ilW', rtl: true},
+  ].map(run => ({runs: [{x: 40, y: 200, size: 20, ...run}]}))
+  const pdf = layoutPdf({pages, unicode: {M: 'ffi', i: 'ח', l: 'ו', W: 'ר'}})
+  const map = JSON.parse(JSON.stringify(await extractPdfBytes(pdf)))
+  const box = (page, start, end) => highlight(map, {page, start, end}).boxes[0]
+  assert.equal(map.pages[1].text, 'office')
+  const whole = box(2, 1, 4)
+  assert.equal(whole.geometryPrecision, 'glyph')
+  near(whole.pdf[2] - whole.pdf[0], 16.24)
+  for (const [from, to] of [[1, 2], [2, 4], [2, 3]]) {
+    const part = box(2, from, to)
+    assert.equal(part.precisionReason, 'split-ligature')
+    assert.equal(part.geometryPrecision, 'uniform-fallback')
+    assert.equal(part.approximated, true)
+    assert.deepEqual(part.pdf, whole.pdf)
+  }
+  assert.equal(map.pages[2].text, 'רוח')
+  assert.equal(box(3, 0, 1).geometryPrecision, 'glyph')
+  near(box(3, 0, 1).pdf[0], 51.18)
+  near(box(3, 2, 3).pdf[0], 40)
+  const kerned = await extractPdfBytes(layoutPdf({pages: [pages[0]]}))
+  for (const [i, origin] of [40, 49.9, 61.9, 72.3].entries()) {
+    const [cell] = highlight(kerned, {page: 1, start: i, end: i + 1}).boxes
+    assert.equal(cell.geometryPrecision, 'glyph')
+    near(cell.pdf[0], origin)
+    near(cell.pdf[2], origin + cjkFont.glyphs['1234'[i]][1] * 0.02)
+  }
+})
+
+test('W2 origins move both edges of each vertical cell; a range includes both sideways extremes', async () => {
+  const runs = [{x: 80, y: 200, size: 20, font: 'vertical', text: '样本'}]
+  const map = await extractPdfBytes(layoutPdf({pages: [{runs}], w2: {样: [-1100, 300, 930], 本: [-950, 600, 760]}}))
+  const box = (start, end) => highlight(map, {page: 1, start, end}).boxes[0]
+  assert.equal(box(0, 1).geometryPrecision, 'glyph')
+  assert.deepEqual(box(0, 1).pdf, [74, 175.64, 94, 204.6])
+  assert.deepEqual(box(1, 2).pdf, [68, 157.04, 88, 186])
+  assert.deepEqual(box(0, 2).pdf, [68, 157.04, 94, 204.6])
 })
 
 test('SA-15: painted ink of single characters stays inside its highlight at every rotation and in vertical text', async () => {

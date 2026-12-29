@@ -1,5 +1,24 @@
 # Migration
 
+## Highlight geometry after 0.5.0
+
+`highlight` still returns `glyph` or `uniform-fallback`. With a fresh extraction it can measure letter and word
+spacing, horizontal scaling, TJ adjustments, monotonic right-to-left text, ligatures and vertical origins (`/W2`).
+A measured box covers the glyph's design cell, not just dark pixels. Spacing moves the next cell without stretching
+or clipping the current one. The glyphs may overlap.
+
+- Existing `advances` still work. For layouts they cannot express, a span can instead have `positions`: one pair of
+  fractions along the quad's first edge per **logical Unicode code point**. These already account for RTL; do not
+  mirror them again. For vertical text `shifts` gives each cell’s two sideways edges as fractions along
+  the quad from bottom-left toward top-left (`[0, 1]` if unshifted). A cell can extend past the original quad.
+- `precisionReason` explains a fallback. A selection inside one multi-character glyph covers that **whole glyph**
+  (`split-ligature`, `approximated: true`); selecting the entire glyph can be exact. Mixed directions, rotated
+  glyphs and unsupported fonts may decline precision on one item. Merged or reordered text that cannot be paired
+  safely still declines operator geometry across the page (`unmatched-text`). Missing or invalid metrics give
+  `no-glyph-data`, as does `glyphMetrics: false`.
+- No text, offset, extraction ID or decision migration is required. Re-extract to get new measurements and redraw
+  cached rectangles. Continue to use `highlight` or `overlayRects` instead of interpolating stored spans yourself.
+
 ## From 0.4.0 to 0.5.0
 
 No function was removed or renamed. `relocatePdf` has one new option, `includeSameRevision`. Without it, and for a completely

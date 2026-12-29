@@ -7,7 +7,7 @@
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
 import {annotationsShowText} from './internal/annotations.js'
-import {advancesFor, alignRuns, fractions, inRange, readOperators, readQuad} from './internal/glyphs.js'
+import {alignRuns, fractions, inRange, readGeometry, readOperators, readQuad} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
@@ -209,8 +209,8 @@ async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
   if (glyphMetrics) {
     const paired = alignRuns(items, runs)
     for (const [i, span] of spans.entries()) {
-      const advances = advancesFor(items[i].advances ?? paired[i], span.end - span.start)
-      if (advances) span.advances = advances
+      const metrics = items[i].advances ? {advances: items[i].advances} : paired[i]
+      Object.assign(span, readGeometry(metrics, span.end - span.start, span.dir, span.quad))
     }
   }
   return {page, label, ...geometry, status: 'extracted', ...(incomplete ? {incompleteText: true} : {}), text, spans}
@@ -333,12 +333,12 @@ function toViewport(x, y, [x1, y1, x2, y2], rotation) {
 function readSpans(spans, length) {
   let previous = 0
   return denseCopy(spans, undefined, item => {
-    const {start, end, dir, quad: rawQuad, advances: rawAdvances} = isRecord(item) ? item : {}
+    const {start, end, dir, quad: rawQuad} = isRecord(item) ? item : {}
     const quad = readQuad(rawQuad)
     if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length ||
       !DIRECTIONS.includes(dir) || !quad) fail('invalid extraction')
     previous = end
-    return {start, end, dir, quad, advances: advancesFor(rawAdvances, end - start)}
+    return {start, end, dir, quad, ...readGeometry(item, end - start, dir, quad)}
   }) ?? fail('invalid extraction')
 }
 
@@ -366,12 +366,12 @@ export function highlight(extraction, range) {
     const e = Math.min(end, span.end)
     if (s >= e) continue
     const n = span.end - span.start
-    let [f0, f1] = fractions(span.advances, n, s - span.start, e - span.start)
-    if (span.dir === 'rtl') [f0, f1] = [1 - f1, 1 - f0]
+    const {f0, f1, low, high, precisionReason} = fractions(span, n, s - span.start, e - span.start, map.text)
     const [blx, bly, brx, bry, trx, try_, tlx, tly] = span.quad
     const lerp = (p, q, t) => p + (q - p) * t
-    const corners = [[lerp(blx, brx, f0), lerp(bly, bry, f0)], [lerp(blx, brx, f1), lerp(bly, bry, f1)],
-      [lerp(tlx, trx, f1), lerp(tly, try_, f1)], [lerp(tlx, trx, f0), lerp(tly, try_, f0)]]
+    const point = (t, shift) => [lerp(lerp(blx, brx, t), lerp(tlx, trx, t), shift),
+      lerp(lerp(bly, bry, t), lerp(tly, try_, t), shift)]
+    const corners = [point(f0, low), point(f1, low), point(f1, high), point(f0, high)]
     const xs = corners.map(c => c[0])
     const ys = corners.map(c => c[1])
     const pdf = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => round(v, 4))
@@ -384,8 +384,8 @@ export function highlight(extraction, range) {
     }
     const inside = pdf[0] >= view[0] && pdf[1] >= view[1] && pdf[2] <= view[2] && pdf[3] <= view[3]
     const apart = pdf[2] <= view[0] || pdf[0] >= view[2] || pdf[3] <= view[1] || pdf[1] >= view[3]
-    boxes.push({start: s, end: e, pdf, normalized, geometryPrecision: span.advances ? 'glyph' : 'uniform-fallback',
-      approximated: !span.advances, visibility: inside ? 'visible' : apart ? 'hidden' : 'partial'})
+    boxes.push({start: s, end: e, pdf, normalized, geometryPrecision: precisionReason ? 'uniform-fallback' : 'glyph',
+      ...(precisionReason ? {precisionReason} : {}), approximated: !!precisionReason, visibility: inside ? 'visible' : apart ? 'hidden' : 'partial'})
   }
   return {status: 'highlighted', page, rotation, size: {width: round(width * map.userUnit, 4),
     height: round(height * map.userUnit, 4)}, boxes}

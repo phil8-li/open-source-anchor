@@ -110,3 +110,103 @@ test('glyph alignment uses the first Unicode and metric values read from each op
   assert.deepEqual(map.pages[0].spans[0].advances, [2])
   assert.deepEqual([unicode, metrics, methods], [1, 1, 1])
 })
+
+const glyph = (unicode, width = 500) => ({unicode, width})
+const show = (...glyphs) => [44, [glyphs]]
+const item = (str, width, dir = 'ltr') => ({str, width, height: 10, dir, transform: [10, 0, 0, 10, 20, 70]})
+const measure = (items, ...ops) => extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+  commonObjs: {has: () => false}, getTextContent: async () => ({items}),
+  getOperatorList: async () => ({fnArray: ops.map(op => op[0]), argsArray: ops.map(op => op[1])})})})
+const cell = (map, start, end = start + 1) => highlight(map, {page: 1, start, end}).boxes[0]
+const font = [9, [[['Font', ['f', 10]]]]]
+const tm = [42, [new Float32Array([1, 0, 0, 1, 20, 70])]]
+
+test('state restoration, word spacing, horizontal scale, TJ and inserted spaces', async () => {
+  const text = {...item('a b', 15), transform: [8, 0, 0, 10, 20, 70]}
+  const map = await measure([text], font, tm, [33, [0.5]], [34, [3]], [35, [80]], [10], [33, [3]], [11],
+    show(glyph('a'), {...glyph(' ', 250), isSpace: true}, -225, glyph('b'), -100))
+  assert.equal(cell(map, 2).geometryPrecision, 'glyph')
+  assert.deepEqual(cell(map, 2).pdf, [31, 68, 35, 78])
+  assert.deepEqual(cell(map, 1).pdf, [24.4, 68, 26.4, 78])
+  const inserted = await measure([item('a b', 13)], font, tm, show(glyph('a'), -300, glyph('b')))
+  assert.deepEqual(cell(inserted, 1).pdf, [25, 68, 28, 78])
+  assert.equal(cell(inserted, 1).geometryPrecision, 'glyph')
+})
+
+test('mixed bidi and rotated glyphs decline only that item; an actual mismatch declines the page', async () => {
+  const good = show(glyph('a'))
+  const map = await measure([item('א1ב', 15, 'rtl'), item('a', 5), item('b', 5)], font, tm,
+    show(glyph('ב'), glyph('1'), glyph('א')), good, show({...glyph('b'), isRotated: true}))
+  assert.equal(cell(map, 0).precisionReason, 'mixed-direction')
+  assert.equal(cell(map, 3).geometryPrecision, 'glyph')
+  assert.equal(cell(map, 4).precisionReason, 'rotated-glyph')
+  const mismatch = await measure([item('א1ב', 15, 'rtl'), item('a', 5)], font, tm,
+    show(glyph('א'), glyph('2'), glyph('ב')), good)
+  assert.equal(cell(mismatch, 3).precisionReason, 'unmatched-text')
+})
+
+test('decline adjusted geometry with missing evidence or mismatched lengths', async () => {
+  for (const ops of [[tm], [font], [tm, font, [33, [1]]]]) {
+    const map = await measure([item('ab', 12)], ...ops, show(glyph('a'), -50, glyph('b')))
+    assert.equal(cell(map, 0).geometryPrecision, 'uniform-fallback')
+    assert.equal(cell(map, 0).precisionReason, 'unmatched-text')
+  }
+})
+
+test('malformed stored positions or shifts cannot claim precision, leak details or yield non-finite geometry', async () => {
+  const noOps = await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+    getTextContent: async () => ({items: [item('ab', 10)]})})})
+  assert.equal(cell(noOps, 0).precisionReason, 'no-glyph-data')
+  const disabled = await extractPdf({numPages: 1, getPage: async () => ({view: [0, 0, 100, 100],
+    getTextContent: async () => ({items: [item('ab', 10)]}),
+    getOperatorList: async () => ({fnArray: [44], argsArray: [[[glyph('a'), glyph('b')]]]})})}, {glyphMetrics: false})
+  assert.equal(cell(disabled, 0).precisionReason, 'no-glyph-data')
+  const map = await measure([item('ab', 10)])
+  assert.equal(cell(map, 0).precisionReason, 'unmatched-text')
+  const span = {...map.pages[0].spans[0]}
+  delete span.precisionReason
+  map.pages[0].spans[0] = span
+  assert.equal(cell(map, 0).precisionReason, 'no-glyph-data')
+  const positions = [0, 0.5, 0.5, 1]
+  for (const bad of [{positions: [0, 1]}, {positions: [0, 0, 0, 0]}, {positions: [0, 0.5, 1, 0]}, {positions: [0, 1, NaN, 2]},
+    {positions: [0, 1e38, 0, 1e38]}, {positions: Object.setPrototypeOf(Array(4), positions)},
+    {positions, shifts: [0, 1, 0, Infinity]}, {positions, shifts: [0, 1]}, {positions, shifts: [0, 1, 0, 1]},
+    {positions, shifts: [0, 1e308, 0, 1]}, {positions, advances: [4, 6]}, {precisionReason: 'private details'}]) {
+    map.pages[0].spans[0] = {...span, ...bad}
+    const box = cell(map, 0)
+    assert.equal(box.geometryPrecision, 'uniform-fallback')
+    assert.equal(box.precisionReason, 'no-glyph-data')
+    assert.deepEqual(box.pdf, [20, 68, 25, 78])
+  }
+})
+
+
+test('vertical cells may have unequal widths; stored shifts have one edge pair per point', async () => {
+  const vertical = {...item('AB', 10, 'ttb'), height: 20}
+  const map = await measure([vertical], font, tm, show({...glyph('A', 600), vmetric: [-1000, 250, 800]},
+    {...glyph('B', 750), vmetric: [-1000, 500, 800]}))
+  assert.deepEqual(map.pages[0].spans[0].shifts, [0.25, 0.85, 0, 0.75])
+  assert.deepEqual(cell(map, 0).pdf, [17.5, 60, 23.5, 70])
+  assert.deepEqual(cell(map, 1).pdf, [15, 50, 22.5, 60])
+  for (const shifts of [[0, 1], [1, 0, 0, 1], [0, NaN, 0, 1], Array(4)]) {
+    map.pages[0].spans[0].shifts = shifts
+    assert.equal(cell(map, 0).precisionReason, 'no-glyph-data')
+  }
+})
+
+test('RTL combining marks do not move the next origin, and isolated marks retain the base cell', async () => {
+  const map = await measure([item('בַא', 12, 'rtl')], font, tm, show(glyph('א'), glyph('ַ', 0), glyph('ב', 700)))
+  assert.deepEqual(cell(map, 0, 2).pdf, [25, 68, 32, 78])
+  assert.deepEqual(cell(map, 1).pdf, [25, 68, 32, 78])
+  assert.equal(cell(map, 0).geometryPrecision, 'glyph')
+  assert.deepEqual(cell(map, 2).pdf, [20, 68, 25, 78])
+})
+
+test('adjusted cells follow the declared transform; mismatched origins decline measurements', async () => {
+  const run = {...item('ab', 22), transform: [0, 20, -10, 0, 30, 40]}
+  for (const x of [30, 31]) {
+    const map = await measure([run], font, [12, [0, 2, -1, 0, x, 40]], [31], [33, [1]], show(glyph('a'), glyph('b')))
+    if (x === 30) assert.deepEqual(cell(map, 1).pdf, [22, 52, 32, 62])
+    else assert.equal(cell(map, 1).precisionReason, 'unmatched-text')
+  }
+})

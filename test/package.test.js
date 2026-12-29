@@ -35,10 +35,12 @@ test('the lockfile resolves only from the public npm registry', () => {
 })
 
 test('packed sources and docs contain no absolute local paths or file URLs', () => {
-  const files = ['index.js', 'index.d.ts', 'relocation.js', 'w3c.js', 'w3c.d.ts', 'pdf.js', 'pdf.d.ts', 'internal/text.js', 'internal/annotations.js',
+  const files = ['index.js', 'index.d.ts', 'relocation.js', 'w3c.js', 'w3c.d.ts', 'pdf.js', 'pdf.d.ts', 'viewer.js', 'viewer.d.ts',
+    'react.js', 'react.d.ts', 'internal/text.js', 'internal/annotations.js', 'internal/viewer-ui.js',
     'fixtures/synthetic-pdf.js', 'example.mjs', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/ARCHITECTURE.md',
     'docs/HANDOFF.md', 'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md', 'docs/INTEGRATION.md', 'demo/serve.mjs',
     'demo/review/host.js', 'demo/review/storage.js', 'demo/review/documents.js', 'demo/review/app.js', 'demo/review/index.html',
+    'demo/dropin/index.html', 'demo/dropin/app.js', 'demo/dropin/sample.js', 'demo/dropin/dropin.css',
     'fixtures/layout-pdf.js', 'fixtures/cjk-font.js', 'fixtures/encrypted-pdf.js']
   for (const file of files) {
     const text = read(file)
@@ -58,7 +60,7 @@ test('the demo server answers for every module that its pages import', async () 
       server.on('exit', () => fail(Error('the demo server stopped')))
     })
     const seen = new Set()
-    for (const page of ['demo/', 'demo/review/']) {
+    for (const page of ['demo/', 'demo/review/', 'demo/dropin/']) {
       const html = await (await fetch(origin + page)).text()
       const {imports} = JSON.parse(html.match(/<script type="importmap">([^]*?)<\/script>/)?.[1] ?? '{"imports": {}}')
       const queue = [new URL(html.match(/<script type="module" src="([^"]+)"/)[1], origin).href]

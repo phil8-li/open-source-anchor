@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drop-in review viewer · Open Source Anchor</title>
+  <meta name="description" content="Mount a full, accessible PDF quotation review desk in roughly twenty lines of code. Runs locally with synthetic data.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/demo/dropin/dropin.css">
+  <script type="importmap">{"imports": {
+    "open-source-anchor": "/index.js",
+    "open-source-anchor/pdf": "/pdf.js",
+    "open-source-anchor/ocr": "/ocr.js",
+    "open-source-anchor/viewer": "/viewer.js",
+    "pdfjs-dist/legacy/build/pdf.mjs": "/pdfjs/legacy/build/pdf.mjs"
+  }}</script>
+  <script type="module" src="/demo/dropin/app.js"></script>
+</head>
+<body>
+  <header class="shell-header">
+    <div class="shell-wrap shell-row">
+      <strong class="shell-brand">Open Source Anchor</strong>
+      <span class="shell-tag">Local only · Synthetic PDF</span>
+    </div>
+  </header>
+  <main class="shell-wrap shell-main">
+    <h1>Drop-in PDF review viewer</h1>
+    <p class="shell-lead">One call to <code>createReviewViewer()</code> mounts multi-quote review, highlights, unread-page warnings, keyboard navigation, and light/dark themes. Confirm the salinity reading on page 1, then run simulated OCR on page 2 to see it reopen when a duplicate appears.</p>
+    <noscript>This interactive example requires JavaScript.</noscript>
+    <div id="viewer"></div>
+  </main>
+  <footer class="shell-wrap shell-footer shell-row">
+    <span>Synthetic PDF and simulated OCR · No uploads</span>
+    <span><a href="/demo/">Guided playground</a> · <a href="/demo/review/">Reference integration</a></span>
+  </footer>
+</body>
+</html>

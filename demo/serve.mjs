@@ -12,10 +12,12 @@ const files = [
   'demo/review/index.html', 'demo/review/app.js', 'demo/review/host.js', 'demo/review/storage.js', 'demo/review/documents.js',
   'demo/review/review.css', 'fixtures/layout-pdf.js', 'fixtures/cjk-font.js', 'fixtures/encrypted-pdf.js', 'fixtures/OFL.txt',
   'internal/coverage.js', 'internal/text.js', 'internal/glyphs.js', 'internal/annotations.js', 'internal/span.js',
+  'internal/viewer-ui.js', 'demo/dropin/index.html', 'demo/dropin/app.js', 'demo/dropin/sample.js', 'demo/dropin/dropin.css',
 ]
 const paths = new Map(files.map(file => [`/${file}`, new URL(`../${file}`, import.meta.url)]))
 for (const path of ['/', '/demo', '/demo/']) paths.set(path, paths.get('/demo/index.html'))
 for (const path of ['/demo/review', '/demo/review/']) paths.set(path, paths.get('/demo/review/index.html'))
+for (const path of ['/demo/dropin', '/demo/dropin/']) paths.set(path, paths.get('/demo/dropin/index.html'))
 const mime = {
   '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain',
   '.js': 'text/javascript', '.mjs': 'text/javascript',

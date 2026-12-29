@@ -11,6 +11,7 @@ const pkg = JSON.parse(read('package.json'))
 const PUBLIC_DOCS = [
   'docs/ABOUT.md',
   'docs/ARCHITECTURE.md',
+  'docs/BATCH.md',
   'docs/BENCHMARKS.md',
   'docs/INTEGRATION.md',
   'docs/MIGRATION.md',
@@ -74,8 +75,9 @@ test('the lockfile resolves only from the public npm registry', () => {
 
 test('packed sources and docs contain no absolute local paths or file URLs', () => {
   const files = ['index.js', 'index.d.ts', 'relocation.js', 'w3c.js', 'w3c.d.ts', 'pdf.js', 'pdf.d.ts', 'viewer.js', 'viewer.d.ts',
-    'react.js', 'react.d.ts', 'internal/text.js', 'internal/annotations.js', 'internal/viewer-ui.js',
-    'fixtures/synthetic-pdf.js', 'example.mjs', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/ARCHITECTURE.md',
+    'react.js', 'react.d.ts', 'internal/text.js', 'internal/annotations.js', 'internal/glyphs.js', 'internal/reflow.js',
+    'internal/batch.js', 'internal/viewer-ui.js',
+    'fixtures/synthetic-pdf.js', 'example.mjs', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/ARCHITECTURE.md', 'docs/BATCH.md',
     'docs/HANDOFF.md', 'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/TESTING.md', 'docs/INTEGRATION.md', 'demo/serve.mjs',
     'demo/review/host.js', 'demo/review/storage.js', 'demo/review/documents.js', 'demo/review/app.js', 'demo/review/index.html',
     'demo/dropin/index.html', 'demo/dropin/app.js', 'demo/dropin/sample.js', 'demo/dropin/dropin.css',

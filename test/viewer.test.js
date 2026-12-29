@@ -717,3 +717,49 @@ test('demo/dropin: concise app.js, no inline styles, no local paths', () => {
     assert.ok(!/\/Users\/|\/home\/|[A-Z]:\\\\|file:\/\//.test(text))
   }
 })
+
+test('viewer + real PDF reflow: live relocatePdfReflow, human confirmation and revalidatePdfReflow work end to end', async () => {
+  const extraction = await extractPdf(makeDoc([
+    {text: 'Coastal notes.\nMeasured baro-\n'},
+    {text: 'metric pressure on Tuesday.\n'},
+  ]))
+  const quote = 'Measured barometric pressure on Tuesday.'
+  const v1 = {scope: identity.scope, id: identity.id, version: '1', pages: [`Coastal notes. ${quote}`]}
+  const ref = anchor(v1, {page: 1, start: 15, end: 15 + quote.length})
+  const state = computeReviewState({extraction, document: identity, quotes: [{id: 'q-reflow', ref}]})
+  assert.equal(state.items[0].status, 'needsChoice')
+  assert.equal(state.items[0].matches.length, 1)
+  assert.equal(state.items[0].matches[0].kind, 'reflow')
+  assert.equal(state.items[0].matches[0].ranges.length, 2)
+  assert.equal(state.items[0].matches[0].suggestion.uniquenessProven, false)
+
+  const {doc, FakeEvent} = createFakeDom()
+  const container = doc.createElement('div')
+  const confirmed = []
+  const h = createReviewViewer(container, {
+    extraction,
+    document: identity,
+    quotes: [{id: 'q-reflow', ref}],
+    onConfirm: decision => confirmed.push(decision),
+  })
+  await h.ready
+  assert.match(container.querySelector('.osa-match-card').textContent, /Reflow suggestion/)
+  const radio = container.querySelector('.osa-match-radio')
+  radio.checked = true
+  radio.dispatchEvent(new FakeEvent('change', {bubbles: true}))
+  container.querySelector('.osa-btn-confirm').click()
+  assert.equal(confirmed.length, 1)
+  assert.equal(confirmed[0].decision.method, 'reflow')
+  assert.equal(confirmed[0].decision.uniquenessProven, false)
+  assert.equal(h.getState().items[0].status, 'confirmed')
+
+  // Revalidating via update() keeps the decision valid on unchanged extraction and reopens on changed text.
+  const changed = await extractPdf(makeDoc([
+    {text: 'Coastal notes.\nMeasured hydro-\n'},
+    {text: 'metric pressure on Tuesday.\n'},
+  ]))
+  h.update({extraction: changed, decisions: confirmed})
+  await h.ready
+  assert.equal(h.getState().items[0].status, 'reopened')
+  h.destroy()
+})

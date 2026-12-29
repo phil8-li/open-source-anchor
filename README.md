@@ -104,22 +104,27 @@ choose the third quote to see the empty result. No data leaves the local app. Us
 
 ## Build your own review screen
 
+`/demo/dropin/` mounts the zero-dependency drop-in review viewer (`createReviewViewer` from `open-source-anchor/viewer`,
+with a React wrapper `<ReviewViewer>` in `open-source-anchor/react`) in ~20 lines of code: multi-quote list, canvas or
+text/SVG highlights, unread-page banner with OCR hook, full keyboard operation, and light/dark themes.
+
 `/demo/review/` on the same server is a reference integration on the public entry points: saved decisions, two tabs,
 OCR that adds a duplicate, changed and removed pages, rotated and vertical text, password-protected and damaged files.
 It shows the chosen occurrence and the coverage of the whole document as two separate facts, with one next step.
 Read [the integration guide](docs/INTEGRATION.md) for the storage contract, the recovery states and what stays with your
-product: identity, storage, permissions and OCR quality.
+product: identity, storage, permissions and OCR quality, and [batch verification](docs/BATCH.md) for checking thousands
+of references in one pass.
 
 ## Entry points
 
 | Import | Requirement | Dependencies |
 | --- | --- | --- |
-| `open-source-anchor` | SA-01..SA-04 `anchor`, `resolve`; `toCodePointOffset`, `toUtf16Offset`; SA-07 `relocate`, `confirmRelocation` | none |
+| `open-source-anchor` | SA-01..SA-04 `anchor`, `resolve`; `toCodePointOffset`, `toUtf16Offset`; SA-07 `relocate`, `confirmRelocation`; `anchorSpan`, `resolveSpan`; reflow suggestions (`relocateReflow`, `confirmReflow`); batch (`resolveBatch`, `relocateBatch`) | none |
 | `open-source-anchor/w3c` | SA-05 W3C Web Annotation selectors | none |
-| `open-source-anchor/pdf` | extraction, `highlight`, PDF review, `DecisionLog` | optional peer `pdfjs-dist` (Apache-2.0), loaded on demand |
+| `open-source-anchor/pdf` | extraction, `highlight`, PDF review, reflow (`relocatePdfReflow`, `confirmPdfReflow`, `revalidatePdfReflow`), batch (`resolvePdfBatch`, `relocatePdfBatch`, `revalidatePdfBatch`), `DecisionLog` | optional peer `pdfjs-dist` (Apache-2.0), loaded on demand |
 | `open-source-anchor/ocr` | `createOcrAdapter`, `applyOcrResults` | host supplies recognition locally |
-| `open-source-anchor/viewer` | `renderPdfPage`, `overlayRects` | host supplies a PDF.js page and canvas |
-| `open-source-anchor/react` | decorative `HighlightOverlay` | optional peer React 18 or 19; TypeScript users also install matching React types |
+| `open-source-anchor/viewer` | `renderPdfPage`, `overlayRects`, drop-in `computeReviewState`, `createReviewViewer`, `VIEWER_CSS` | host supplies a PDF.js page/canvas or uses built-in text/SVG fallback |
+| `open-source-anchor/react` | decorative `HighlightOverlay`, drop-in SSR-safe `ReviewViewer` | optional peer React 18 or 19; TypeScript users also install matching React types |
 
 Every function validates its input and throws an `Error` with a fixed message (listed in the [declarations](index.d.ts)). Messages never contain source text, quotes or caller identifiers. No function changes its arguments. Each input field is read once, so a getter or proxy cannot change a value after validation. Objects checked against a key list (options, confirmation choices, W3C selectors, the PDF identity) must be plain: an object literal, parsed JSON or a null-prototype object; inherited keys are rejected. A `Source` or `Anchor` may still be a class instance, as in 0.1.0. Arrays must have an own element at each index.
 

@@ -1,7 +1,7 @@
-import type {Anchor, AnchorSpan, NoRelocationContext, Range, RelocationContext} from './index.js'
+import type {Anchor, AnchorSpan, Range} from './index.js'
 import type {
-  ExtractionGapReason, PdfCandidate, PdfConfirmation, PdfCoverage, PdfDocumentLike,
-  PdfExtraction, PdfIdentity, PdfJsLike, PdfPageSize,
+  ExtractionGapReason, PdfCandidate, PdfConfirmation, PdfDocumentLike,
+  PdfExtraction, PdfIdentity, PdfJsLike, PdfPageSize, PdfReflowConfirmation, PdfReflowSuggestion,
 } from './pdf.js'
 
 export type OverlayRect = PdfPageSize & {x: number; y: number; approximated: boolean}
@@ -13,40 +13,12 @@ export function renderPdfPage<Canvas extends {width: number; height: number; get
     render(options: {canvas: NoInfer<Canvas>; viewport: Viewport}): {promise: Promise<unknown>}
   }, canvas: Canvas, scale?: number): Promise<PdfPageSize>
 
-// Structural match for PdfReflowSuggestion and PdfReflowConfirmation from ./pdf.js (Goal 1).
-type ReflowTransform =
-  | 'line-break' | 'whitespace' | 'hyphen-join' | 'ligature' | 'page-break'
-  | 'skipped-header-footer' | 'skipped-footnote'
-type ReflowSegment = Range & {quote: string}
-type ReflowOrigin = {version: string; segments: readonly ReflowSegment[]}
-type ReflowSkip = Range & {side: 'origin' | 'revision'; kind: 'header-footer' | 'footnote'}
-type ContextAgreement = 'both' | 'prefix' | 'suffix' | 'none' | 'not-checked'
-type ReflowCoverage = Omit<PdfCoverage, 'uniquenessProven'> & {readonly uniquenessProven: false}
-type ViewerReflowSuggestion = Readonly<{
-  scope: string; id: string; version: string
-  from: ReflowOrigin
-  segments: readonly ReflowSegment[]
-  transforms: readonly ReflowTransform[]
-  skipped: readonly ReflowSkip[]
-  contextAgreement: ContextAgreement
-} & (RelocationContext | NoRelocationContext)> & ReflowCoverage & {readonly suggestionId: string}
-type ViewerReflowConfirmation = Readonly<{
-  status: 'confirmed'; method: 'reflow'
-  scope: string; id: string; version: string
-  from: ReflowOrigin
-  transforms: readonly ReflowTransform[]
-  skipped: readonly ReflowSkip[]
-  segments: readonly Anchor[]
-  anchor?: Anchor
-  span?: AnchorSpan
-}> & ReflowCoverage & {readonly decisionId: string}
-
 export type ReviewQuote = {id: string; ref: Anchor | AnchorSpan; label?: string; originExtraction?: PdfExtraction}
 export type ReviewDecision =
-  | {quoteId: string; type: 'confirmed'; decision: PdfConfirmation | ViewerReflowConfirmation}
+  | {quoteId: string; type: 'confirmed'; decision: PdfConfirmation | PdfReflowConfirmation}
   | {quoteId: string; type: 'rejected'; version: string; extractionId: string}
 export type ReviewMatch = {key: string; ranges: readonly Range[]} & (
-  {kind: 'exact'; candidate: PdfCandidate} | {kind: 'reflow'; suggestion: ViewerReflowSuggestion})
+  {kind: 'exact'; candidate: PdfCandidate} | {kind: 'reflow'; suggestion: PdfReflowSuggestion})
 export type ReviewItem = {
   id: string; label: string
   status: 'needsChoice' | 'needsExtraction' | 'missing' | 'confirmed' | 'rejected' | 'reopened'

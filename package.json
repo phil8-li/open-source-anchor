@@ -56,6 +56,7 @@
     "fixtures",
     "docs/ABOUT.md",
     "docs/ARCHITECTURE.md",
+    "docs/BATCH.md",
     "docs/BENCHMARKS.md",
     "docs/INTEGRATION.md",
     "docs/MIGRATION.md",

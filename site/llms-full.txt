@@ -63,7 +63,7 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 
 ## Key facts & verified measurements
 
-- **Tests:** 164 Node tests (`npm test`)
+- **Tests:** 229 Node tests (`npm test`)
 - **Dependencies:** 0 runtime dependencies; optional peers `pdfjs-dist@^6.5.438` and `react@^18.0.0 || ^19.0.0`
 - **Entry points:** 6 typed ESM exports (`.`, `./w3c`, `./pdf`, `./ocr`, `./viewer`, `./react`)
 - **Glyph highlight accuracy:** 0.00 pt max inner-edge error vs. 13.33 pt uniform advance; 0 pt painted-ink overhang on embedded Latin, Chinese, rotated, table, and vertical fixtures across Chromium 138, Firefox 139, and WebKit 18.5 on Linux

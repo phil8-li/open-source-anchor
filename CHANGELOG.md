@@ -2,6 +2,23 @@
 
 ## 0.5.0 — private review build
 
+- Added: reflow-tolerant relocation suggestions (`relocateReflow`, `confirmReflow` on `open-source-anchor`;
+  `relocatePdfReflow`, `confirmPdfReflow`, `revalidatePdfReflow` on `open-source-anchor/pdf`) across line breaks,
+  hyphenation, ligatures, running headers/footers, footnotes, and repagination while preserving exact per-page
+  code-point segments, strictly blocking joins across unread/uncertain pages, and requiring explicit human confirmation
+  (never claiming `verified` or `uniquenessProven: true`).
+- Added: drop-in zero-dependency review viewer (`computeReviewState`, `createReviewViewer`, `VIEWER_CSS` in
+  `open-source-anchor/viewer`; SSR-safe `<ReviewViewer>` in `open-source-anchor/react`) with multi-quote exact and
+  reflow review, prominent unread-page banners, full keyboard operation, light/dark themes, reduced motion, and a
+  minimal `/demo/dropin/` example.
+- Added: single-pass batch verification and relocation (`resolveBatch`, `relocateBatch` in `open-source-anchor`;
+  `resolvePdfBatch`, `relocatePdfBatch`, `revalidatePdfBatch` in `open-source-anchor/pdf`; see [docs/BATCH.md](docs/BATCH.md))
+  achieving >150x speedup over sequential calls on 10,000 references against 2,000,000 code points with identical
+  outcomes and PDF coverage.
+- Improved: PDF highlight geometry now measures letter/word/horizontal spacing (`Tc`, `Tw`, `Tz`), `TJ` kerning, whole
+  ligatures, pure monotonic RTL runs, and vertical `/W2` glyph origins (`positions` and `shifts` on `PdfSpan`), while
+  explicitly reporting `precisionReason` (`split-ligature`, `mixed-direction`, `rotated-glyph`, `unsupported-font`,
+  `unmatched-text`, `no-glyph-data`) for unsupported sub-glyph or bidi layouts.
 - Added: root entry point (`open-source-anchor`) now exports `toUtf16Offset` and `toCodePointOffset`, sharing the same
   implementation and declarations with `open-source-anchor/w3c`.
 - Changed: excluded internal contributor files (`AGENTS.md` and `docs/HANDOFF.md`) from the packed npm tarball by

@@ -154,3 +154,47 @@ function unread(map: PdfExtraction): number[] {
   return map.pages.filter(page => page.status === 'extracted' && page.incompleteText === true).map(page => page.page)
 }
 void unread
+
+import {confirmReflow, relocateReflow} from 'open-source-anchor'
+import type {ContextAgreement, ReflowConfirmation, ReflowReview, ReflowSuggestion, ReflowTransform} from 'open-source-anchor'
+import {confirmPdfReflow, relocatePdfReflow, revalidatePdfReflow} from 'open-source-anchor/pdf'
+import type {PdfReflowConfirmation, PdfReflowReview, PdfReflowSuggestion, PdfReflowValidation} from 'open-source-anchor/pdf'
+
+function checkReflow(v2: Source, v3: Source, ex: PdfExtraction, oldEx: PdfExtraction): void {
+  const review: ReflowReview = relocateReflow(ref, v2, {unreadPages: [2], origin: doc, includeContext: true})
+  const hit: ReflowSuggestion | undefined = review.suggestions[0]
+  if (hit) {
+    const kinds: readonly ReflowTransform[] = hit.transforms
+    const agree: ContextAgreement = hit.contextAgreement
+    // @ts-expect-error reflow suggestions never expose a numeric score
+    const score: number = hit.score
+    // @ts-expect-error exact confirmation refuses a reflow suggestion
+    confirmRelocation(ref, v2, hit)
+    const confirmed: ReflowConfirmation = confirmReflow(ref, v2, hit, {unreadPages: [2]})
+    // A reflow confirmation can be followed into the next revision.
+    relocateReflow(confirmed, v3, {contextHint: {prefix: 'A '}})
+    if (confirmed.span) resolveSpan(confirmed.span, v2)
+    if (confirmed.anchor) resolve(confirmed.anchor, v2)
+    void [kinds, agree, score]
+  }
+  const identity = {scope: 'demo', id: 'report', version: '2'}
+  const pdfReview: PdfReflowReview = relocatePdfReflow(ref, ex, identity, {originExtraction: oldEx, includeSameRevision: true})
+  const choice: PdfReflowSuggestion | undefined = pdfReview.suggestions[0]
+  if (choice) {
+    // @ts-expect-error a reflow suggestion never proves uniqueness
+    const proven: true = choice.uniquenessProven
+    // @ts-expect-error a person has to choose
+    confirmPdfReflow(ref, ex, identity, choice)
+    const decision = confirmPdfReflow(ref, ex, identity, choice, {humanSelected: true})
+    if (decision.status === 'confirmed') {
+      const checked: PdfReflowValidation = revalidatePdfReflow(decision, ex, identity)
+      const saved: PdfReflowConfirmation = decision
+      // @ts-expect-error a reflow decision never proves uniqueness
+      const unique: true = saved.uniquenessProven
+      relocatePdfReflow(saved, ex, {scope: 'demo', id: 'report', version: '3'})
+      void [checked, unique]
+    }
+    void proven
+  }
+}
+void checkReflow

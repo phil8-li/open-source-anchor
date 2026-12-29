@@ -37,3 +37,4 @@ export function resolve(ref, doc) {
 }
 
 export {anchorSpan, resolveSpan} from './internal/span.js'
+export {relocateReflow, confirmReflow} from './internal/reflow.js'

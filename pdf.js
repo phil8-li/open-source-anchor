@@ -11,6 +11,9 @@ import {alignRuns, fractions, inRange, readGeometry, readOperators, readQuad} fr
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
+import {
+  REFLOW_DEFAULTS, REFLOW_RULES, acceptReflow, choiceMatches, listReflow, readHint, readReflowChoice, readReflowRef, reflowId, snapshot, stable,
+} from './internal/reflow.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
   codePointLength, denseCopy, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
@@ -533,4 +536,94 @@ export class DecisionLog {
       decisionId: last.decision.anchor.decisionId, result}))
     return result
   }
+}
+
+// Reflow: the same review for text whose lines, hyphens, ligatures or pages moved. Never a proof that the text is unique.
+const PDF_REFLOW_RULES = Object.freeze({...REFLOW_RULES, originExtraction: () => true, includeSameRevision: v => typeof v === 'boolean'})
+const PDF_REFLOW_DEFAULTS = Object.freeze({...REFLOW_DEFAULTS, includeSameRevision: false})
+const reflowCoverage = (input, multipleMatches) => ({...coverage(input, multipleMatches), uniquenessProven: false})
+/** Pages that text must not be joined with: not read, read in part, or read with doubt. */
+const closedPages = ({map}) => new Set(map.pages.filter(p => p.status !== 'extracted' || uncertain(p)).map(p => p.page))
+
+/** List where the quotation continues after a change of layout, for a person to choose. */
+export function relocatePdfReflow(ref, extraction, identity, options) {
+  const input = reviewInput(extraction, identity)
+  const {source} = input
+  const at = readReflowRef(ref, source)
+  const {originExtraction, contextHint, includeSameRevision, ...limits} = readOptions(options, PDF_REFLOW_RULES, PDF_REFLOW_DEFAULTS)
+  if (originExtraction !== undefined && contextHint !== undefined) fail('invalid options')
+  const hint = readHint(contextHint)
+  const old = originExtraction === undefined ? undefined
+    : reviewInput(originExtraction, {scope: source.scope, id: source.id, version: at.version})
+  if (input.inconsistent || old?.inconsistent) fail('invalid extraction')
+  const {review, multiple} = listReflow(at, source, closedPages(input), limits,
+    {origin: old && {source: old.source, unread: closedPages(old)}, hint, sameRevision: includeSameRevision, needMultiple: true})
+  const binding = reflowCoverage(input, multiple)
+  // A page that was not completely read cannot establish that nothing is there.
+  if (review.status === 'none' && binding.coverage === 'partial') review.status = 'needsExtraction'
+  return seal({...review, ...binding, suggestions: review.suggestions.map(suggestion => {
+    const fields = {...suggestion, ...binding}
+    return {...fields, suggestionId: reflowId(fields)}
+  })})
+}
+
+const REFLOW_BINDING_KEYS = Object.freeze(['extractionId', 'pageCount', 'coverage', 'missingPages', 'uncertainPages', 'uniquenessProven', 'multipleMatches'])
+
+/** Call only in response to an explicit human choice. The rules are applied again to the current reading. */
+export function confirmPdfReflow(ref, extraction, identity, choice, action) {
+  try {
+    const selection = ownFields(action)
+    if (!selection || selection.humanSelected !== true || !keysWithin(selection, new Set(['humanSelected'])))
+      return reopen('humanSelectionRequired')
+    const input = reviewInput(extraction, identity)
+    const at = readReflowRef(ref, input.source)
+    const snap = snapshot(choice)
+    if (!isRecord(snap) || typeof snap.suggestionId !== 'string') return reopen('staleCandidate')
+    const {suggestionId, ...fields} = snap
+    if (reflowId(fields) !== suggestionId || fields.uniquenessProven !== false ||
+      !REFLOW_BINDING_KEYS.every(key => Object.hasOwn(fields, key))) return reopen('staleCandidate')
+    const core = {...fields}
+    for (const key of REFLOW_BINDING_KEYS) delete core[key]
+    const parsed = readReflowChoice(core)
+    if (parsed.scope !== input.source.scope || parsed.id !== input.source.id) return reopen('wrongDocument', 'staleCandidate')
+    const target = {...input.source, version: parsed.version}
+    const {multiple, confirmation} = acceptReflow(at, target, closedPages(input), parsed.segments)
+    const binding = reflowCoverage(input, multiple)
+    const reasons = changes(fields, input, binding)
+    if (choiceMatches(parsed, confirmation, target)) reasons.push('staleCandidate')
+    if (reasons.length) return reopen(...reasons, 'staleCandidate')
+    const decision = {...confirmation, ...binding}
+    return seal({...decision, decisionId: reflowId(decision)})
+  } catch { return reopen('staleCandidate') }
+}
+
+/** Check a stored reflow decision on every use. It never throws. */
+export function revalidatePdfReflow(decision, extraction, identity) {
+  try {
+    const saved = snapshot(decision)
+    if (!isRecord(saved) || typeof saved.decisionId !== 'string') return reopen('staleCandidate')
+    const {decisionId, ...fields} = saved
+    if (reflowId(fields) !== decisionId || fields.uniquenessProven !== false ||
+      !REFLOW_BINDING_KEYS.every(key => Object.hasOwn(fields, key))) return reopen('staleCandidate')
+    const input = reviewInput(extraction, identity)
+    if (fields.scope !== input.source.scope || fields.id !== input.source.id) return reopen('wrongDocument')
+    if (!isText(fields.version) || !isRecord(fields.from) || !isText(fields.from.version) ||
+      !Array.isArray(fields.from.segments) || !Array.isArray(fields.segments) || !fields.segments.length ||
+      !fields.segments.every(isRecord)) return reopen('staleCandidate')
+    // Judge the text apart from the label, so a new version and a changed text are two reasons.
+    const source = {...input.source, version: fields.version}
+    const {scope, id} = source
+    const {version, segments} = fields.from
+    const at = readReflowRef({scope, id, version, segments: segments.map(s => {
+      if (!isRecord(s)) fail('invalid anchor')
+      return {...s, scope, id, version}
+    })}, source)
+    const {multiple, confirmation} = acceptReflow(at, source, closedPages(input), fields.segments)
+    const binding = reflowCoverage(input, multiple)
+    const reasons = changes(fields, input, binding)
+    const core = {...fields}
+    for (const key of REFLOW_BINDING_KEYS) delete core[key]
+    if (!confirmation || stable(confirmation) !== stable(core)) reasons.push('staleCandidate')
+    return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, decision: {...confirmation, ...binding, decisionId}})
+  } catch { return reopen('staleCandidate') }
 }

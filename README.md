@@ -6,6 +6,69 @@ Researchers reference an exact passage across revised reports. Technical writers
 
 **Status (2026-12-25):** Version `0.5.0` private review build (`v0.1.0` tagged; SA-01..SA-16 implemented). The package sets `"private": true` and is not published to npm. A static product site lives under `site/` and the Offline SVG demo lives under `demo/` (staged together by `site/stage.mjs` for planned GitHub Pages canonical `https://phil8-li.github.io/open-source-anchor/`, pending Pages enablement).
 
+## Quick start
+
+Node.js 22.12+ or 24. No accounts, paid APIs, model or runtime dependencies. This is a reference implementation with open work. The private npm flag prevents accidental registry publication.
+
+Clone the repository, run the checks, and build the local tarball:
+
+~~~sh
+git clone https://github.com/phil8-li/open-source-anchor.git
+cd open-source-anchor
+npm ci
+npm test
+node example.mjs
+npm pack
+~~~
+
+`npm ci` installs `pdfjs-dist` for the PDF tests. The core needs no installation.
+
+In a separate empty directory, initialize an ESM project and install the filename printed by `npm pack` (no npm registry availability is implied):
+
+~~~sh
+npm init -y
+npm pkg set type=module
+npm install /absolute/path/to/open-source-anchor-0.5.0.tgz
+~~~
+
+Save this first example as `index.js`. JavaScript string indexes (such as `indexOf` and DOM ranges) count UTF-16 code units, while `open-source-anchor` counts Unicode code points; use `toCodePointOffset` and `toUtf16Offset` to convert between them:
+
+~~~js
+import {anchor, resolve, toCodePointOffset, toUtf16Offset} from 'open-source-anchor'
+const page = 'A 🌍 result'
+const doc = {scope: 'demo', id: 'report', version: '1', pages: [page]}
+const u16 = page.indexOf('result') // 5 in UTF-16 ('🌍' is 2 code units)
+const ref = anchor(doc, {
+  page: 1,
+  start: toCodePointOffset(page, u16),
+  end: toCodePointOffset(page, u16 + 'result'.length),
+})
+const moved = resolve(ref, {...doc, version: '2', pages: ['cover', page]})
+console.log(moved)
+if (moved.status === 'candidate') {
+  const start = toUtf16Offset(page, moved.candidate.start)
+  const end = toUtf16Offset(page, moved.candidate.end)
+  console.log({utf16: [start, end], slice: page.slice(start, end)})
+}
+~~~
+
+Run it:
+
+~~~sh
+node index.js
+~~~
+
+Expected output:
+
+~~~text
+{ status: 'candidate', candidate: { page: 2, start: 4, end: 10 } }
+{ utf16: [ 5, 11 ], slice: 'result' }
+~~~
+
+`anchor(source, range)` validates and captures a quote. `resolve(anchor, source)` checks scope and source ID before resolving. A same-version check compares the exact range. Another version searches for overlapping exact occurrences and returns `candidate`, `ambiguous` or `missing`. No mutation. Provider version labels must identify immutable snapshots.
+
+Each page is a separate string. Physical pages start at 1. Offsets count Unicode code points, zero based, end exclusive. `toCodePointOffset` and `toUtf16Offset` (also exported from `open-source-anchor/w3c`) throw `invalid coordinates` past the end of the text, inside a surrogate pair, or on malformed input. The single-page resolver does not normalize text, run OCR or search across page boundaries. Verification covers only that local text range. Search cost depends on the native substring implementation. Quotes may be sensitive. Never log them by default.
+
 ## PDF review is not plain-text search
 
 `pdfSource` substitutes empty strings for gaps. Never infer uniqueness from `relocate` on that projection.
@@ -47,37 +110,11 @@ It shows the chosen occurrence and the coverage of the whole document as two sep
 Read [the integration guide](docs/INTEGRATION.md) for the storage contract, the recovery states and what stays with your
 product: identity, storage, permissions and OCR quality.
 
-## Run locally
-
-Node.js 22.12+ or 24. No accounts, paid APIs, model or runtime dependencies. This is a reference implementation with open work. The private npm flag prevents accidental registry publication.
-
-~~~sh
-npm ci
-npm test
-node example.mjs
-npm pack
-~~~
-
-`npm ci` installs `pdfjs-dist` for the PDF tests. The core needs no installation.
-
-Use the filename printed by `npm pack` in a separate ESM project, for example `npm install /absolute/path/to/open-source-anchor-0.5.0.tgz`. Import using the package name. No npm registry availability is implied.
-
-~~~js
-import {anchor,resolve} from 'open-source-anchor'
-const doc={scope:'demo',id:'report',version:'1',pages:['A 🌍 result']}
-const ref=anchor(doc,{page:1,start:2,end:3})
-console.log(resolve(ref,{...doc,version:'2',pages:['cover',...doc.pages]}))
-~~~
-
-anchor(source, range) validates and captures a quote. resolve(anchor, source) checks scope and source ID before resolving. A same-version check compares the exact range. Another version searches for overlapping exact occurrences and returns candidate, ambiguous or missing. No mutation. Provider version labels must identify immutable snapshots.
-
-Each page is a separate string. Physical pages start at 1. Offsets count Unicode code points, zero based, end exclusive. The single-page resolver does not normalize text, run OCR or search across page boundaries. Verification covers only that local text range. Search cost depends on the native substring implementation. Quotes may be sensitive. Never log them by default.
-
 ## Entry points
 
 | Import | Requirement | Dependencies |
 | --- | --- | --- |
-| `open-source-anchor` | SA-01..SA-04 `anchor`, `resolve`; SA-07 `relocate`, `confirmRelocation` | none |
+| `open-source-anchor` | SA-01..SA-04 `anchor`, `resolve`; `toCodePointOffset`, `toUtf16Offset`; SA-07 `relocate`, `confirmRelocation` | none |
 | `open-source-anchor/w3c` | SA-05 W3C Web Annotation selectors | none |
 | `open-source-anchor/pdf` | extraction, `highlight`, PDF review, `DecisionLog` | optional peer `pdfjs-dist` (Apache-2.0), loaded on demand |
 | `open-source-anchor/ocr` | `createOcrAdapter`, `applyOcrResults` | host supplies recognition locally |
@@ -171,4 +208,4 @@ and the [changelog](CHANGELOG.md).
 
 ## Start contributing
 
-Read [AGENTS.md](AGENTS.md), [handoff](docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md) (requirement-to-test matrix), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), [integration](docs/INTEGRATION.md) and [roadmap](docs/ROADMAP.md). See the API: [core](index.d.ts), [W3C](w3c.d.ts), [PDF](pdf.d.ts). [MIT](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md).
+Read [AGENTS.md](https://github.com/phil8-li/open-source-anchor/blob/main/AGENTS.md), [handoff](https://github.com/phil8-li/open-source-anchor/blob/main/docs/HANDOFF.md), [requirements](docs/REQUIREMENTS.md) (requirement-to-test matrix), [architecture](docs/ARCHITECTURE.md), [testing](docs/TESTING.md), [integration](docs/INTEGRATION.md) and [roadmap](docs/ROADMAP.md). See the API: [core](index.d.ts), [W3C](w3c.d.ts), [PDF](pdf.d.ts). [MIT](LICENSE); [third-party notices](THIRD_PARTY_NOTICES.md).

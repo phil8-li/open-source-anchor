@@ -1,9 +1,11 @@
 // Strict NodeNext type check of the packed declarations, compiled in a clean consumer project.
 // It needs neither @types/node nor pdfjs-dist. `@ts-expect-error` lines prove the types reject misuse.
-import {anchor, confirmRelocation, relocate, resolve} from 'open-source-anchor'
+import {anchor, confirmRelocation, relocate, resolve, toCodePointOffset, toUtf16Offset} from 'open-source-anchor'
 import type {Anchor, RelocationCandidate, ResolveResult, Source} from 'open-source-anchor'
-import {fromSpecificResource, pageResources, toCodePointOffset, toSpecificResource, toUtf16Offset, W3C_CONTEXT}
-  from 'open-source-anchor/w3c'
+import {
+  fromSpecificResource, pageResources, toCodePointOffset as toW3cCodePointOffset, toSpecificResource,
+  toUtf16Offset as toW3cUtf16Offset, W3C_CONTEXT,
+} from 'open-source-anchor/w3c'
 import type {CoordinateUnit, ExportedSpecificResource, SelectorResult, SpecificResource} from 'open-source-anchor/w3c'
 import {extractPdf, extractPdfBytes, highlight, loadPdfJs, pdfSource, resolvePdf} from 'open-source-anchor/pdf'
 import type {Highlight, NeedsExtraction, PdfDocumentLike, PdfExtraction} from 'open-source-anchor/pdf'
@@ -51,8 +53,14 @@ const described: SpecificResource = {type: 'SpecificResource', purpose: ['taggin
 // @ts-expect-error the W3C model allows 0 or more purposes, but an empty list carries none
 const empty: SpecificResource = {...described, purpose: []}
 void empty
-const offsets: [number, number] = [toUtf16Offset('a😀', 2), toCodePointOffset('a😀', 3)]
+const rootOffsets: [number, number] = [toUtf16Offset('A 🌍 result', 4), toCodePointOffset('A 🌍 result', 5)]
+// @ts-expect-error offset must be a number
+toCodePointOffset('A 🌍 result', '5')
+// @ts-expect-error text must be a string
+toUtf16Offset(123, 0)
+const offsets: [number, number] = [toW3cUtf16Offset('a😀', 2), toW3cCodePointOffset('a😀', 3)]
 const context: 'http://www.w3.org/ns/anno.jsonld' = W3C_CONTEXT
+void rootOffsets
 void offsets
 void context
 

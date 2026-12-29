@@ -2,6 +2,7 @@
 import {fail, isObject, isSafeInteger, isText, readAnchor, readSource} from './internal/text.js'
 
 export {relocate, confirmRelocation} from './relocation.js'
+export {toUtf16Offset, toCodePointOffset} from './internal/text.js'
 
 export function anchor(doc, range) {
   const source = readSource(doc)

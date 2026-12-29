@@ -2,6 +2,17 @@
 
 ## 0.5.0 — private review build
 
+- Added: root entry point (`open-source-anchor`) now exports `toUtf16Offset` and `toCodePointOffset`, sharing the same
+  implementation and declarations with `open-source-anchor/w3c`.
+- Changed: excluded internal contributor files (`AGENTS.md` and `docs/HANDOFF.md`) from the packed npm tarball by
+  listing public docs explicitly in `package.json`, and updated `README.md` links to point to GitHub.
+- Changed: moved `README.md` quick-start and installation instructions ahead of code snippets, added UTF-16 offset
+  conversion to the first runnable example, and extended `scripts/consumer-check.mjs` to execute the verbatim
+  quick-start install and first example inside a fresh empty directory.
+- Added: `scripts/render-og.mjs` (zero new dependencies, supports `--playwright` and `--check`) to generate
+  `site/og.png` (1200x630) from `site/og.svg`, and regenerated the stale `site/og.png` with the updated test count.
+- Added: characterization tests in `test/unread-resolve.test.js` documenting current `resolve` and same-revision
+  `resolvePdf` behavior when another page is unread (`noText` or `incompleteText`).
 - Fixed: OCR rejects a quad with missing coordinates before accepting the page. Previously the error surfaced only
   during highlighting. A stored quad with inherited coordinates also fails validation when highlighted.
 - Fixed: array entries inherited from a prototype or supplied only by an iterator no longer fill gaps in page,

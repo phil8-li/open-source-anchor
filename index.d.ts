@@ -14,6 +14,10 @@ export type ResolveResult =
 export function anchor(doc: Source, range: Range): Anchor
 /** Check an anchor against a revision. Throws 'invalid document', 'wrong document' or 'invalid anchor'. */
 export function resolve(ref: Anchor, doc: Source): ResolveResult
+/** UTF-16 code unit offset of a code point offset in text. Throws 'invalid coordinates' past the end or for invalid input. */
+export function toUtf16Offset(text: string, codePointOffset: number): number
+/** Code point offset of a UTF-16 code unit offset in text. Throws 'invalid coordinates' past the end, inside a surrogate pair, or for invalid input. */
+export function toCodePointOffset(text: string, utf16Offset: number): number
 
 // SA-07 reviewable relocation
 

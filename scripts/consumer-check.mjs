@@ -4,8 +4,9 @@
 // With --pdfjs <npm spec or folder>, it then installs the optional PDF.js peer and checks the PDF adapter end to end.
 // Usage: node scripts/consumer-check.mjs <tarball> <new empty directory> [--tsc <path to tsc>] [--pdfjs <spec>] [--react]
 import {spawnSync} from 'node:child_process'
-import {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs'
-import {dirname, join, relative, resolve} from 'node:path'
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {delimiter, dirname, join, relative, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const [tarballArg, dirArg, ...rest] = process.argv.slice(2)
@@ -40,9 +41,13 @@ const installed = readdirSync(join(dir, 'node_modules')).filter(name => !name.st
 if (installed.join() !== 'open-source-anchor') throw new Error(`unexpected installed packages: ${installed.join(', ')}`)
 console.log('ok offline install, installed packages: open-source-anchor only')
 
-// 2. README smoke test: every ~~~js block of the packed README runs as its own ESM file.
+// 2. README smoke test: excluded internal docs stay out, every relative link resolves, and every ~~~js block runs.
 const readme = readFileSync(join(dir, 'node_modules/open-source-anchor/README.md'), 'utf8')
 const root = join(dir, 'node_modules/open-source-anchor')
+for (const excluded of ['AGENTS.md', 'docs/HANDOFF.md']) {
+  if (existsSync(join(root, excluded))) throw new Error(`internal file was packed into tarball: ${excluded}`)
+}
+console.log('ok AGENTS.md and docs/HANDOFF.md excluded from installed package')
 const markdown = [...readdirSync(root).filter(name => name.endsWith('.md')),
   ...readdirSync(join(root, 'docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)]
 for (const file of markdown) {
@@ -65,6 +70,66 @@ blocks.forEach((code, i) => {
   writeFileSync(join(dir, file), code)
   console.log(`ok README block ${i + 1}: ${run(process.execPath, [file]).trim().replaceAll('\n', ' | ')}`)
 })
+
+// 2b. Empty-directory verbatim README quick start: install and run the first example in a truly empty directory.
+const installedPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const tarballPlaceholder = `/absolute/path/to/${installedPkg.name}-${installedPkg.version}.tgz`
+const shMatches = [...readme.matchAll(/^~~~sh\n([\s\S]*?)^~~~$/gm)]
+const jsMatches = [...readme.matchAll(/^~~~js\n([\s\S]*?)^~~~$/gm)]
+const anyJsMatch = readme.match(/^~~~(?:js|javascript)\n/m)
+const installMatch = shMatches.find(match => match[1].includes(tarballPlaceholder))
+if (!installMatch) throw new Error(`README is missing a ~~~sh install block naming ${tarballPlaceholder}`)
+if (!anyJsMatch || installMatch.index > anyJsMatch.index) throw new Error('README install block must precede any JS snippet')
+const firstJs = jsMatches[0]
+if (!firstJs || firstJs.index < installMatch.index) throw new Error('README first ~~~js example must follow the install block')
+const runMatch = shMatches.find(match => match.index > firstJs.index && /^node\s+\S+/m.test(match[1]))
+const runFileMatch = runMatch?.[1].trim().match(/^node\s+([A-Za-z0-9._-]+\.m?js)$/)
+if (!runFileMatch) throw new Error('README is missing a verbatim `node <file>` block after the first ~~~js example')
+const exampleFile = runFileMatch[1]
+const textMatch = [...readme.matchAll(/^~~~text\n([\s\S]*?)^~~~$/gm)].find(match => match.index > runMatch.index)
+if (!textMatch) throw new Error('README is missing an expected ~~~text output block after the first example run command')
+const expectedOutput = [
+  "{ status: 'candidate', candidate: { page: 2, start: 4, end: 10 } }",
+  "{ utf16: [ 5, 11 ], slice: 'result' }",
+].join('\n')
+if (textMatch[1].trim() !== expectedOutput) {
+  throw new Error(`README expected output block drifted:\n${textMatch[1].trim()}`)
+}
+const quickDir = mkdtempSync(join(tmpdir(), 'osa-quickstart-'))
+try {
+  if (readdirSync(quickDir).length !== 0) throw new Error('quick-start directory must start empty')
+  const quotedTarball = `'${tarball.replaceAll("'", "'\\''")}'`
+  const installScript = installMatch[1].replaceAll(tarballPlaceholder, quotedTarball)
+  const quickEnv = {
+    ...process.env,
+    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ''}`,
+    npm_config_offline: 'true',
+    npm_config_audit: 'false',
+    npm_config_fund: 'false',
+    npm_config_ignore_scripts: 'true',
+  }
+  run('sh', ['-eu'], {cwd: quickDir, env: quickEnv, input: installScript})
+  const quickInstalled = readdirSync(join(quickDir, 'node_modules')).filter(name => !name.startsWith('.'))
+  if (quickInstalled.join() !== 'open-source-anchor') {
+    throw new Error(`unexpected quick-start packages: ${quickInstalled.join(', ')}`)
+  }
+  for (const excluded of ['AGENTS.md', 'docs/HANDOFF.md']) {
+    if (existsSync(join(quickDir, 'node_modules/open-source-anchor', excluded))) {
+      throw new Error(`internal file present in quick-start install: ${excluded}`)
+    }
+  }
+  if (JSON.parse(readFileSync(join(quickDir, 'package.json'), 'utf8')).type !== 'module') {
+    throw new Error('README quick-start install did not set "type": "module"')
+  }
+  writeFileSync(join(quickDir, exampleFile), firstJs[1])
+  const quickOut = run('sh', ['-eu'], {cwd: quickDir, env: quickEnv, input: runMatch[1]}).trim()
+  if (quickOut !== expectedOutput) {
+    throw new Error(`README quick-start output mismatch.\nExpected:\n${expectedOutput}\nActual:\n${quickOut}`)
+  }
+  console.log(`ok empty-dir verbatim README quick start (${exampleFile})`)
+} finally {
+  rmSync(quickDir, {recursive: true, force: true})
+}
 
 // 3. The packed example runs without pdfjs-dist and says so for the PDF part.
 const example = run(process.execPath, ['node_modules/open-source-anchor/example.mjs'])

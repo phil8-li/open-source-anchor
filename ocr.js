@@ -50,9 +50,10 @@ function snapshot(extraction) {
 export function applyOcrResults(extraction, results) {
   try {
     const map = snapshot(extraction)
-    if (!Array.isArray(results) || results.length > map.pageCount) reject()
+    const pages = denseCopy(results, undefined, (result, i) =>
+      i < map.pageCount ? structuredClone(result) : reject()) ?? reject()
     const seen = new Set()
-    for (const result of denseCopy(structuredClone(results)) ?? reject()) transcribe(map, result, seen)
+    for (const result of pages) transcribe(map, result, seen)
     map.needsExtraction = map.needsExtraction.filter(n => !seen.has(n))
     map.extractionId = fingerprint(map)
     return seal(map)

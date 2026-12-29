@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {anchor} from '../index.js'
-import {extractPdfBytes, confirmPdfRelocation, highlight, pdfSource, relocatePdf, resolvePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
+import {extractPdf, extractPdfBytes, confirmPdfRelocation, highlight, pdfSource, relocatePdf, resolvePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
 import {applyOcrResults, createOcrAdapter} from '../ocr.js'
 import {twoPagePdf} from '../fixtures/synthetic-pdf.js'
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -111,6 +111,12 @@ test('an OCR confidence change alone invalidates a complete decision even with i
 test('stored OCR evidence is checked as strictly as new OCR evidence, with the documented error', () => {
   const good = applyOcrResults(mixed, [{page: 2, text: 'Synthetic copy', confidence: 1, ambiguities: ['smudge'],
     spans: [{start: 0, end: 9, confidence: 1}, {start: 10, end: 14, confidence: 0.5}]}])
+  const rows = structuredClone(good)
+  const row = {}
+  rows.pages[1].ocr.spans = Object.defineProperties([], good.pages[1].ocr.spans.map(value => ({
+    get: () => Object.assign(row, value),
+  })))
+  assert.equal(relocatePdf(original, rows, identity).extractionId, good.extractionId)
   const span = {start: 0, end: 9, confidence: 1}
   const holes = [span]
   holes.length = 2
@@ -139,4 +145,15 @@ test('stored OCR evidence is checked as strictly as new OCR evidence, with the d
   const map = JSON.parse(JSON.stringify(good))
   map.pages[1].ocr = Object.fromEntries(Object.entries({...map.pages[1].ocr, engine: 'local'}).reverse())
   assert.equal(relocatePdf(original, map, identity).extractionId, good.extractionId)
+})
+
+test('OCR copies each page result before another getter updates it', async () => {
+  const blank = await extractPdf({numPages: 2, getPage: async () => ({
+    view: [0, 0, 100, 100], getTextContent: async () => ({items: []}),
+  })})
+  const row = {confidence: 1, ambiguities: [], spans: []}
+  const results = Object.defineProperties([], ['A', 'B'].map((text, i) => ({
+    enumerable: true, get: () => Object.assign(row, {page: i + 1, text}),
+  })))
+  assert.deepEqual(applyOcrResults(blank, results).pages.map(p => p.text), ['A', 'B'])
 })

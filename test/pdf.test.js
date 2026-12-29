@@ -491,3 +491,26 @@ test('hardening: PDF.js-shaped data is read once, and a throwing getter becomes 
     assert.ok(!JSON.stringify(gap).includes(SECRET))
   }
 })
+
+test('PDF methods are read once and each text item, page and span is copied before the next getter', async () => {
+  const reused = values => {
+    const row = {}
+    return Object.defineProperties([], values.map(value => ({get: () => Object.assign(row, value)})))
+  }
+  const items = reused(['A', 'B'].map(str => ({str, transform: [10, 0, 0, 10, 5, 5]})))
+  let pages = 0, labels = 0
+  const doc = {numPages: 2,
+    get getPage() {
+      pages++
+      return async () => ({view: [0, 0, 100, 100], getTextContent: async () => ({items})})
+    },
+    get getPageLabels() { labels++; return async () => ['a', 'b'] }}
+  const map = await extractPdf(doc)
+  assert.equal(map.pages[0].text, 'AB')
+  assert.deepEqual([pages, labels], [1, 1])
+  assert.deepEqual(pdfSource({...map, pages: reused(map.pages)}, id('1')).pages, ['AB', 'AB'])
+  const range = {page: 1, start: 0, end: 2}
+  const expected = highlight(map, range)
+  map.pages[0].spans = reused(map.pages[0].spans)
+  assert.deepEqual(highlight(map, range), expected)
+})

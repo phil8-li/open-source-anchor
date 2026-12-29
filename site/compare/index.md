@@ -58,7 +58,7 @@ dom-anchor-text-quote targets HTML DOMs with edit-distance fuzzy recovery, and R
 
 ### How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?
 
-Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization.
+Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor (also exported from open-source-anchor/w3c). Core anchor offsets always remain exact Unicode code points without Unicode normalization.
 
 ### Is open-source-anchor published on the npm registry?
 

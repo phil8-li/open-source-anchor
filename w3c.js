@@ -65,21 +65,7 @@ export function pageResources(base, pageCount) {
   return Array.from({length: pageCount}, (_, i) => `${base}#page=${i + 1}`)
 }
 
-/** UTF-16 code unit offset of a code point offset in text. Throws 'invalid coordinates'. */
-export function toUtf16Offset(text, codePointOffset) {
-  const u16 = isWellFormedString(text) && isSafeInteger(codePointOffset) && codePointOffset >= 0
-    ? codePointToUtf16(text, codePointOffset) : -1
-  if (u16 < 0) fail('invalid coordinates')
-  return u16
-}
-
-/** Code point offset of a UTF-16 code unit offset in text. Throws 'invalid coordinates' inside a surrogate pair. */
-export function toCodePointOffset(text, utf16Offset) {
-  const cp = isWellFormedString(text) && isSafeInteger(utf16Offset) && utf16Offset >= 0
-    ? utf16ToCodePoint(text, utf16Offset) : -1
-  if (cp < 0) fail('invalid coordinates')
-  return cp
-}
+export {toUtf16Offset, toCodePointOffset} from './internal/text.js'
 
 /**
  * Describe a verified anchor as a W3C SpecificResource on its page resource.

@@ -1,12 +1,23 @@
 // Package hygiene: every entry point is exported, typed and packed; no private links or absolute paths ship.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
+import {spawn, spawnSync} from 'node:child_process'
 import {existsSync, readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 const pkg = JSON.parse(read('package.json'))
+
+const PUBLIC_DOCS = [
+  'docs/ABOUT.md',
+  'docs/ARCHITECTURE.md',
+  'docs/BENCHMARKS.md',
+  'docs/INTEGRATION.md',
+  'docs/MIGRATION.md',
+  'docs/REQUIREMENTS.md',
+  'docs/ROADMAP.md',
+  'docs/TESTING.md',
+]
 
 test('every export has a JavaScript file and a declaration file, and both are packed', () => {
   assert.deepEqual(Object.keys(pkg.exports), ['.', './w3c', './pdf', './ocr', './viewer', './react', './package.json'])
@@ -17,13 +28,40 @@ test('every export has a JavaScript file and a declaration file, and both are pa
       assert.ok(pkg.files.includes(file.slice(2)), `${file} is packed`)
     }
   }
-  for (const file of ['relocation.js', 'internal', 'fixtures', 'docs', 'example.mjs', 'THIRD_PARTY_NOTICES.md']) {
+  for (const file of ['relocation.js', 'internal', 'fixtures', 'example.mjs', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md', 'demo', ...PUBLIC_DOCS]) {
+    assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `${file} exists`)
     assert.ok(pkg.files.includes(file), `${file} is packed`)
+  }
+  for (const excluded of ['AGENTS.md', 'docs/HANDOFF.md', 'docs']) {
+    assert.ok(!pkg.files.includes(excluded), `${excluded} is not listed in pkg.files`)
   }
   assert.deepEqual(pkg.peerDependenciesMeta, {'pdfjs-dist': {optional: true}, react: {optional: true}})
   assert.equal(pkg.private, true, 'the private flag still prevents accidental publication')
   assert.equal(pkg.license, 'MIT')
   assert.match(read('LICENSE'), /^MIT License\n\nCopyright \(c\) 2026 phil8-li\n/)
+})
+
+test('npm pack excludes AGENTS.md and docs/HANDOFF.md and includes all exports and public docs', () => {
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const result = spawnSync(npm, ['pack', '--dry-run', '--json'], {cwd: root, encoding: 'utf8'})
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  const [{files}] = JSON.parse(result.stdout)
+  const packed = new Set(files.map(entry => entry.path))
+  assert.ok(!packed.has('AGENTS.md'), 'AGENTS.md must not be packed')
+  assert.ok(!packed.has('docs/HANDOFF.md'), 'docs/HANDOFF.md must not be packed')
+  for (const path of packed) {
+    assert.ok(!path.startsWith('site/') && !path.startsWith('test/') && !path.startsWith('scripts/'),
+      `unexpected internal file in tarball: ${path}`)
+  }
+  for (const key of ['.', './w3c', './pdf', './ocr', './viewer', './react']) {
+    assert.ok(packed.has(pkg.exports[key].default.slice(2)), `${pkg.exports[key].default} is in tarball`)
+    assert.ok(packed.has(pkg.exports[key].types.slice(2)), `${pkg.exports[key].types} is in tarball`)
+  }
+  for (const file of ['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md',
+    'example.mjs', 'relocation.js', ...PUBLIC_DOCS]) {
+    assert.ok(packed.has(file), `${file} is in tarball`)
+  }
 })
 
 test('the lockfile resolves only from the public npm registry', () => {
@@ -48,6 +86,18 @@ test('packed sources and docs contain no absolute local paths or file URLs', () 
 
 test('README install command names the current packed version', () => {
   assert.ok(read('README.md').includes(`${pkg.name}-${pkg.version}.tgz`))
+})
+
+test('README puts install and ESM setup instructions before any JS code snippet', () => {
+  const readme = read('README.md')
+  const tarball = `/absolute/path/to/${pkg.name}-${pkg.version}.tgz`
+  const installMatch = [...readme.matchAll(/^~~~sh\n([\s\S]*?)^~~~$/gm)].find(m => m[1].includes(tarball))
+  assert.ok(installMatch, 'README has a ~~~sh block installing the tarball')
+  assert.match(installMatch[1], /\bnpm init -y\b/, 'README install block initializes package.json')
+  assert.match(installMatch[1], /\bnpm pkg set type=module\b/, 'README install block enables ESM')
+  const firstJs = readme.match(/^~~~(?:js|javascript)\n/m)
+  assert.ok(firstJs, 'README has a JS code snippet')
+  assert.ok(installMatch.index < firstJs.index, 'install block must appear before the first JS snippet')
 })
 
 test('the demo server answers for every module that its pages import', async () => {

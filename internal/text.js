@@ -115,6 +115,22 @@ export function utf16ToCodePoint(text, index) {
   return u16 === index ? cp : -1
 }
 
+/** UTF-16 code unit offset of a code point offset in text. Throws 'invalid coordinates'. */
+export function toUtf16Offset(text, codePointOffset) {
+  const u16 = isWellFormedString(text) && isSafeInteger(codePointOffset) && codePointOffset >= 0
+    ? codePointToUtf16(text, codePointOffset) : -1
+  if (u16 < 0) fail('invalid coordinates')
+  return u16
+}
+
+/** Code point offset of a UTF-16 code unit offset in text. Throws 'invalid coordinates' inside a surrogate pair. */
+export function toCodePointOffset(text, utf16Offset) {
+  const cp = isWellFormedString(text) && isSafeInteger(utf16Offset) && utf16Offset >= 0
+    ? utf16ToCodePoint(text, utf16Offset) : -1
+  if (cp < 0) fail('invalid coordinates')
+  return cp
+}
+
 /**
  * Every exact occurrence of quote in text, overlapping ones included, in order, as code point offsets.
  * Stops after `limit` hits so a pathological page cannot make the call unbounded. Work is linear in the text.

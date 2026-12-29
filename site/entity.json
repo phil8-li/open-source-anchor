@@ -39,7 +39,7 @@
     ]
   },
   "facts": {
-    "tests": 156,
+    "tests": 164,
     "dependencies": 0,
     "optionalPeers": ["pdfjs-dist@^6.5.438", "react@^18.0.0 || ^19.0.0"],
     "entryPoints": 6,
@@ -187,7 +187,7 @@
       ],
       [
         "How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?",
-        "Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization."
+        "Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor (also exported from open-source-anchor/w3c). Core anchor offsets always remain exact Unicode code points without Unicode normalization."
       ],
       [
         "Is open-source-anchor published on the npm registry?",

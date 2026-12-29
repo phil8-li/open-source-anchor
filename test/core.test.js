@@ -1,7 +1,8 @@
 // SA-01..SA-04 regression: replays the original contract and adds the hardening found while building SA-05..SA-07.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {anchor, resolve} from '../index.js'
+import {anchor, resolve, toCodePointOffset, toUtf16Offset} from '../index.js'
+import * as w3c from '../w3c.js'
 import {deepFreeze, rng, randomText, throwsClean, unchanged} from './helpers.js'
 
 const SECRET = 'SECRET-7f3a'
@@ -123,4 +124,49 @@ test('compatibility: Sources and Anchors may still be class instances or inherit
   const ref = anchor(new Revision('1', ['A 🌍 result']), {page: 1, start: 2, end: 3})
   assert.deepEqual(resolve(Object.create(ref), new Revision('2', ['cover', 'A 🌍 result'])),
     {status: 'candidate', candidate: {page: 2, start: 2, end: 3}})
+})
+
+test('UTF-16 and code-point offset helpers bridge JS string indexes and share the w3c implementation', () => {
+  assert.equal(toUtf16Offset, w3c.toUtf16Offset)
+  assert.equal(toCodePointOffset, w3c.toCodePointOffset)
+
+  const page = 'A 🌍 result'
+  assert.equal(page.length, 11)
+  assert.deepEqual([0, 1, 2, 4, 5, 11].map(i => toCodePointOffset(page, i)), [0, 1, 2, 3, 4, 10])
+  assert.deepEqual([0, 1, 2, 3, 4, 10].map(i => toUtf16Offset(page, i)), [0, 1, 2, 4, 5, 11])
+
+  const u16Start = page.indexOf('result')
+  const ref = anchor(doc, {
+    page: 1,
+    start: toCodePointOffset(page, u16Start),
+    end: toCodePointOffset(page, u16Start + 'result'.length),
+  })
+  assert.deepEqual({start: ref.start, end: ref.end, quote: ref.quote}, {start: 4, end: 10, quote: 'result'})
+  assert.equal(page.slice(toUtf16Offset(page, ref.start), toUtf16Offset(page, ref.end)), 'result')
+
+  assert.equal(toCodePointOffset('', 0), 0)
+  assert.equal(toUtf16Offset('', 0), 0)
+  assert.equal(toCodePointOffset('cafe\u0301', 5), 5)
+  assert.equal(toUtf16Offset('cafe\u0301', 5), 5)
+  assert.deepEqual([0, 1, 3, 5, 6].map(i => toCodePointOffset('a🇺🇳b', i)), [0, 1, 2, 3, 4])
+  assert.deepEqual([0, 1, 2, 3, 4].map(i => toUtf16Offset('a🇺🇳b', i)), [0, 1, 3, 5, 6])
+})
+
+test('UTF-16 and code-point offset helpers throw invalid coordinates on surrogate splits, bounds, and bad inputs', () => {
+  const page = 'A 🌍 result'
+  throwsClean(() => toCodePointOffset(page, 3), 'invalid coordinates', [page])
+  throwsClean(() => toCodePointOffset('a🇺🇳b', 2), 'invalid coordinates')
+  throwsClean(() => toCodePointOffset('a🇺🇳b', 4), 'invalid coordinates')
+  for (const bad of [-1, 12, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '0', null]) {
+    throwsClean(() => toCodePointOffset(page, bad), 'invalid coordinates', [page])
+  }
+  for (const bad of [-1, 11, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '0', null]) {
+    throwsClean(() => toUtf16Offset(page, bad), 'invalid coordinates', [page])
+  }
+  throwsClean(() => toCodePointOffset('', 1), 'invalid coordinates')
+  throwsClean(() => toUtf16Offset('', 1), 'invalid coordinates')
+  for (const badText of [`${SECRET}\ud800`, `\udfff${SECRET}`, null, undefined, 123, {}]) {
+    throwsClean(() => toCodePointOffset(badText, 0), 'invalid coordinates', [SECRET])
+    throwsClean(() => toUtf16Offset(badText, 0), 'invalid coordinates', [SECRET])
+  }
 })

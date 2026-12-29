@@ -195,7 +195,7 @@
           "name": "How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization."
+            "text": "Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor (also exported from open-source-anchor/w3c). Core anchor offsets always remain exact Unicode code points without Unicode normalization."
           }
         },
         {
@@ -252,7 +252,7 @@
     <article><h3>How do I reopen a confirmed PDF citation when OCR later reveals a duplicate quote on another page?</h3><p>Apply local OCR output with applyOcrResults(extraction, results) from open-source-anchor/ocr, then call revalidatePdfConfirmation(decision, updatedExtraction, identity). If a duplicate quote appears, it returns status 'reopenReview' with reason 'duplicateQuoteRevealed' and DecisionLog appends an invalidation entry.</p></article>
     <article><h3>Does open-source-anchor require PDF.js or React to run core text anchoring?</h3><p>No. package.json declares zero runtime dependencies, and both pdfjs-dist@^6.5.438 and react@^18 || ^19 are optional peerDependencies. Core anchoring (open-source-anchor) and W3C selectors (open-source-anchor/w3c) run offline with zero peers installed.</p></article>
     <article><h3>What is the difference between open-source-anchor, dom-anchor-text-quote, and Recogito?</h3><p>dom-anchor-text-quote targets HTML DOMs with edit-distance fuzzy recovery, and Recogito is a full annotation UI framework. Open Source Anchor is a headless, zero-dependency verification library for paged documents and PDFs that separates local match, whole-document coverage, and human confirmation.</p></article>
-    <article><h3>How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?</h3><p>Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor/w3c. Core anchor offsets always remain exact Unicode code points without Unicode normalization.</p></article>
+    <article><h3>How do I round-trip W3C Web Annotation selectors between Unicode code points and UTF-16 DOM offsets?</h3><p>Pass unit: 'utf-16' to toSpecificResource or fromSpecificResource, or call toUtf16Offset and toCodePointOffset directly from open-source-anchor (also exported from open-source-anchor/w3c). Core anchor offsets always remain exact Unicode code points without Unicode normalization.</p></article>
     <article><h3>Is open-source-anchor published on the npm registry?</h3><p>No. package.json sets private: true (enforced by test/package.test.js) to prevent accidental registry publishing. Clone https://github.com/phil8-li/open-source-anchor, run npm pack, and install the local open-source-anchor-0.5.0.tgz tarball into your ESM project.</p></article>
   </section>
   <div class="cta-row">

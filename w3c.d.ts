@@ -91,10 +91,7 @@ export type SelectorResult =
 
 /** `${base}#page=N` for N = 1..pageCount (RFC 8118 PDF fragment). Throws 'invalid resources'. */
 export function pageResources(base: string, pageCount: number): string[]
-/** Throws 'invalid coordinates' past the end of the text. */
-export function toUtf16Offset(text: string, codePointOffset: number): number
-/** Throws 'invalid coordinates' past the end or inside a surrogate pair. */
-export function toCodePointOffset(text: string, utf16Offset: number): number
+export {toUtf16Offset, toCodePointOffset} from './index.js'
 /**
  * Describe a verified anchor as a SpecificResource. Throws 'invalid document', 'wrong document', 'invalid anchor',
  * 'invalid unit', 'invalid options', 'invalid resources', 'version mismatch' or 'stale anchor'.

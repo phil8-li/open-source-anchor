@@ -54,7 +54,14 @@
     "pdf.d.ts",
     "internal",
     "fixtures",
-    "docs",
+    "docs/ABOUT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/BENCHMARKS.md",
+    "docs/INTEGRATION.md",
+    "docs/MIGRATION.md",
+    "docs/REQUIREMENTS.md",
+    "docs/ROADMAP.md",
+    "docs/TESTING.md",
     "example.mjs",
     "THIRD_PARTY_NOTICES.md",
     "ocr.js",
@@ -64,7 +71,6 @@
     "react.js",
     "react.d.ts",
     "CHANGELOG.md",
-    "AGENTS.md",
     "demo"
   ],
   "peerDependencies": {

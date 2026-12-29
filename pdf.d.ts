@@ -37,12 +37,12 @@ export interface PdfPageLike {
   commonObjs?: {has(id: string): boolean; get(id: string): unknown}
   /**
    * Used to measure glyphs and to find text that `getTextContent` leaves out. Leave it out only when you know that the text
-   * content is the whole page. A failed or sparse operator list gives the page `incompleteText`.
+   * content is the whole page. A failed or sparse operator list or a missing font ID gives the page `incompleteText`.
    */
   getOperatorList?(): Promise<{fnArray: readonly number[]; argsArray: readonly unknown[]}>
   /**
    * Used to find text of form fields, notes and stamps that PDF.js does not draw. Leave it out only when you know that the
-   * page has none. A failed or sparse annotation list gives the page `incompleteText`.
+   * page has none. Each entry is checked before reading the next. A failed or sparse list gives the page `incompleteText`.
    */
   getAnnotations?(params?: {intent?: string}): Promise<readonly unknown[]>
   getTextContent(params?: {includeMarkedContent?: boolean; disableNormalization?: boolean}): Promise<PdfTextContentLike>

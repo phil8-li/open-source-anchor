@@ -115,7 +115,9 @@ Adapters follow the same rules: page IRIs are compared as strings and never fetc
 ## Reading inputs
 
 Every entry point reads each input field once into a private snapshot, validates the snapshot, and uses only the snapshot. A getter, a proxy or a prototype cannot change a value between the check and its use, and outputs always have the declared types. Input arrays must have an own element at every index. Only indexed values count, even when a custom iterator would yield other values.
+List checks use one length and read each record before the next indexed getter can overwrite it.
 A hole in the text items makes the page an `error` gap. A hole in the operator, glyph or annotation lists makes it uncertain.
+A `setFont` operator or a graphics state `Font` entry without its own font ID also leaves coverage partial.
 
 Two kinds of objects exist:
 

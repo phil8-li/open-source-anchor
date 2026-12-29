@@ -67,7 +67,7 @@ export function relocate(ref: Anchor, doc: Source, options?: RelocateOptions): R
 export function confirmRelocation(ref: Anchor, doc: Source, choice: RelocationCandidate): RelocationConfirmation
 
 export type SpanBoundary = {page: number; offset: number}
-/** A continuous selection with one own segment per page and no gaps. */
+/** A continuous selection with one own segment per page. Resolution checks a single snapshot of the segments. */
 export type AnchorSpan = Readonly<Omit<Source, 'pages'> & {segments: readonly Anchor[]}>
 export function anchorSpan(doc: Source, range: {start: SpanBoundary; end: SpanBoundary}): AnchorSpan
 export function resolveSpan(span: AnchorSpan, doc: Source): {status: 'verified' | 'conflict' | 'reviewRequired'}

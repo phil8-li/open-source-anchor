@@ -8,7 +8,7 @@ import {
 } from 'open-source-anchor/w3c'
 import type {CoordinateUnit, ExportedSpecificResource, SelectorResult, SpecificResource} from 'open-source-anchor/w3c'
 import {extractPdf, extractPdfBytes, highlight, loadPdfJs, pdfSource, resolvePdf} from 'open-source-anchor/pdf'
-import type {Highlight, NeedsExtraction, PdfDocumentLike, PdfExtraction} from 'open-source-anchor/pdf'
+import type {Highlight, NeedsExtraction, PdfDocumentLike, PdfExtraction, PdfSpan, PrecisionReason} from 'open-source-anchor/pdf'
 
 const doc: Source = {scope: 'demo', id: 'report', version: '1', pages: ['A 🌍 result']}
 const ref: Anchor = anchor(doc, {page: 1, start: 2, end: 3})
@@ -73,7 +73,10 @@ async function pdf(bytes: Uint8Array, loaded: PdfDocumentLike): Promise<void> {
   if (shown.status === 'highlighted') {
     const [x1, y1, x2, y2] = shown.boxes[0]?.pdf ?? [0, 0, 0, 0]
     const fraction: number = shown.boxes[0]?.normalized.width ?? 0
-    void [x1, y1, x2, y2, fraction]
+    const reason: PrecisionReason | undefined = shown.boxes[0]?.precisionReason
+    const precision: 'glyph' | 'uniform-fallback' | undefined = shown.boxes[0]?.geometryPrecision
+    const span: PdfSpan | undefined = extraction.pages[0]?.spans[0]
+    void [x1, y1, x2, y2, fraction, reason, precision, span?.positions, span?.shifts, span?.precisionReason]
   }
   const lib = await loadPdfJs()
   const task = lib.getDocument({data: bytes})

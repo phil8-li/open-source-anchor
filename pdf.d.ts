@@ -58,7 +58,16 @@ export interface PdfJsLike {
   getDocument(params: {data: Uint8Array; [option: string]: unknown}): {promise: Promise<PdfDocumentLike>; destroy(): Promise<void>}
 }
 
-export type PdfSpan = {advances?: number[]; start: number; end: number; dir: 'ltr' | 'rtl' | 'ttb'; quad: PdfQuad}
+export type PrecisionReason = 'no-glyph-data' | 'unmatched-text' | 'split-ligature' | 'mixed-direction' | 'rotated-glyph' | 'unsupported-font'
+export type PdfSpan = {
+  start: number; end: number; dir: 'ltr' | 'rtl' | 'ttb'; quad: PdfQuad
+  advances?: number[]
+  /** Instead of advances: [start, end] per logical code point as fractions along the quad's first edge. */
+  positions?: number[]
+  /** Vertical writing: [low, high] per logical code point from bottom-left toward top-left; unshifted is [0, 1]. */
+  shifts?: number[]
+  precisionReason?: PrecisionReason
+}
 export type ExtractedPage = {
   ocr?: Omit<import('./ocr.js').OcrResult, 'page'>
   page: number
@@ -121,6 +130,8 @@ export type PdfIdentity = Omit<Source, 'pages'>
 export type NeedsExtraction = {status: 'needsExtraction'; pages: number[]}
 export type HighlightBox = {
   geometryPrecision: 'glyph' | 'uniform-fallback'
+  /** Only on fallback boxes. A split ligature still covers the entire glyph. */
+  precisionReason?: PrecisionReason
   approximated: boolean
   start: number
   end: number

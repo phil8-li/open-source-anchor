@@ -29,6 +29,14 @@ const cases = [
   {name: 'fallback-latin', spec: {pages: [page({font: 'latin', x: 30, y: 90, size: 16, text: 'Sample held 32 ppm, ilWM'})]}, runs: [0]},
   {name: 'fallback-chinese', spec: {pages: [page({font: 'chinese', x: 30, y: 90, size: 16, text: '样本保持稳定'})]}, runs: [0]},
   {name: 'letter-spaced', spec: {pages: [page({x: 30, y: 90, size: 16, charSpacing: 1.5, text: 'ilWM 样本 32'})]}, runs: [0]},
+  {name: 'TJ-kerning', spec: {pages: [page({x: 30, y: 90, size: 16, text: 'ilWM', tj: [60, -45, 35]})]}, runs: [0]},
+  // These ToUnicode cases deliberately reuse the embedded shapes: measure placement, not text shaping.
+  {name: 'ligature', spec: {unicode: {M: 'ﬁ'}, pages: [page({x: 30, y: 90, size: 16, text: 'ﬁne', paint: 'Mne'})]}, runs: [0]},
+  {name: 'split-ligature', spec: {unicode: {M: 'ffi'}, pages: [page({x: 30, y: 90, size: 16, text: 'ffi', paint: 'M'})]}, runs: [0]},
+  {name: 'RTL', spec: {unicode: {i: 'ח', l: 'ו', W: 'ר'},
+    pages: [page({x: 30, y: 90, size: 16, text: 'רוח', paint: 'ilW', rtl: true})]}, runs: [0]},
+  {name: 'vertical-W2', spec: {w2: {样: [-1090, 370, 930], 本: [-1180, 650, 780], 保: [-1040, 430, 840], 持: [-980, 450, 740]},
+    pages: [page({font: 'vertical', x: 160, y: 145, size: 16, text: '样本保持'})]}, runs: [0]},
 ]
 const round = n => Math.round(n * 1000) / 1000
 function spread(values) {
@@ -51,6 +59,24 @@ try {
       await tab.waitForFunction(() => window.ready === true)
       for (const item of cases) {
         const rows = (await tab.evaluate(c => window.measureOverlay(c), item)).map(row => ({browser: name, ...row}))
+        // overlayRects intentionally exposes no reasons. Check highlight itself for the split-glyph case.
+        if (item.name === 'split-ligature') {
+          const reasons = await tab.evaluate(async ({spec}) => {
+            const pdfjs = await import('/node_modules/pdfjs-dist/legacy/build/pdf.mjs')
+            const {extractPdf, highlight} = await import('/pdf.js')
+            const {layoutPdf} = await import('/fixtures/layout-pdf.js')
+            const task = pdfjs.getDocument({data: layoutPdf(spec), isEvalSupported: false, verbosity: 0})
+            try {
+              const map = await extractPdf(await task.promise)
+              return Array.from(map.pages[0].text, (_, start) => highlight(map, {page: 1, start, end: start + 1}).boxes[0].precisionReason)
+            } finally { await task.destroy() }
+          }, item)
+          for (const [i, row] of rows.filter(r => !r.whole).entries()) {
+            if (!row.approximated || reasons[i] !== 'split-ligature') throw Error('unreported split ligature')
+            row.precisionReason = reasons[i]
+          }
+          if (rows.some(r => r.whole && r.approximated)) throw Error('whole ligature not measured')
+        }
         report.rows.push(...rows)
         const one = rows.filter(row => !row.whole)
         report.summary.push({browser: name, case: item.name, characters: one.length, approximated: one.filter(r => r.approximated).length,

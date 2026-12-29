@@ -1,4 +1,4 @@
-import {codePointLength, fail, isText, readAnchor, readSource, sliceCodePoints} from './text.js'
+import {codePointLength, denseCopy, fail, isText, readAnchor, readSource, sliceCodePoints} from './text.js'
 
 /** A continuous range, never a concatenated string with invented page separators. */
 export function anchorSpan(doc, range) {
@@ -23,11 +23,12 @@ export function anchorSpan(doc, range) {
 export function readSpan(span, source) {
   const {scope, id, version, segments: values} = span ?? {}
   if (scope !== source.scope || id !== source.id) fail('wrong document')
-  if (!isText(version) || !Array.isArray(values) || !values.length) fail('invalid span')
-  const segments = Array.from(values, value => {
+  if (!isText(version) || !Array.isArray(values)) fail('invalid span')
+  const segments = denseCopy(values, undefined, value => {
     if (value && typeof value === 'object' && 'coverage' in value) fail('unsupported selector')
     return readAnchor(value, source)
-  })
+  }) ?? fail('invalid anchor')
+  if (!segments.length) fail('invalid span')
   for (const [i, at] of segments.entries()) {
     if (at.version !== version || (i && (at.start !== 0 || at.page !== segments[i - 1].page + 1))) fail('invalid span')
   }

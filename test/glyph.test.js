@@ -64,7 +64,7 @@ test('RTL mirrors advances, TTB runs down the page, unusable widths never claim 
   }
   assert.deepEqual((await box('rtl', [1, 3])).pdf, [50, 68, 60, 78])
   assert.deepEqual((await box('ttb', [1, 3])).pdf, [15, 60, 25, 70]) // SA-15: a vertical origin is the middle of the column
-  for (const advances of [undefined, [1], [-2, 1], [0, 0], [NaN, 1]]) {
+  for (const advances of [undefined, [1], [-2, 1], [0, 0], Array(2), Object.setPrototypeOf(Array(2), [1, 3]), [NaN, 1]]) {
     const fallback = await box('ltr', advances)
     assert.equal(fallback.geometryPrecision, 'uniform-fallback')
     assert.equal(fallback.approximated, true)
@@ -95,4 +95,18 @@ test('one line that does not match its operator declines glyph widths for the wh
   for (const shown of [['iW', 'Ml'], ['iW'], ['iW', 'lM', 'il'], ['iW', 'l', 'M'], ['Ml', 'iW']]) {
     assert.deepEqual(await precision(...shown), ['uniform-fallback', 'uniform-fallback'], shown.join(' '))
   }
+})
+
+test('glyph alignment uses the first Unicode and metric values read from each operator', async () => {
+  let unicode = 0, metrics = 0, methods = 0
+  const glyph = {get unicode() { return unicode++ ? 'W' : 'i' }, get vmetric() { metrics++; return null }, width: 2}
+  const page = {view: [0, 0, 100, 100],
+    getTextContent: async () => ({items: [{str: 'i', dir: 'ltr', transform: [10, 0, 0, 10, 5, 5]}]}),
+    get getOperatorList() {
+      methods++
+      return async () => ({fnArray: [44], argsArray: [[[glyph]]]})
+    }}
+  const map = await extractPdf({numPages: 1, getPage: async () => page})
+  assert.deepEqual(map.pages[0].spans[0].advances, [2])
+  assert.deepEqual([unicode, metrics, methods], [1, 1, 1])
 })

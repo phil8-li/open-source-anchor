@@ -1,6 +1,6 @@
 /**
  * One immutable source revision. Each page is a separate string; physical pages start at 1.
- * Every field is read once per call. Class instances and inherited fields are accepted, as in 0.1.0.
+ * Every field is read once per call. Source fields may be inherited. Each page must be an own array element.
  */
 export type Source = {scope: string; id: string; version: string; pages: readonly string[]}
 /** Zero-based, end-exclusive Unicode code point offsets within one physical page. */
@@ -67,6 +67,7 @@ export function relocate(ref: Anchor, doc: Source, options?: RelocateOptions): R
 export function confirmRelocation(ref: Anchor, doc: Source, choice: RelocationCandidate): RelocationConfirmation
 
 export type SpanBoundary = {page: number; offset: number}
+/** A continuous selection with one own segment per page. Resolution checks a single snapshot of the segments. */
 export type AnchorSpan = Readonly<Omit<Source, 'pages'> & {segments: readonly Anchor[]}>
 export function anchorSpan(doc: Source, range: {start: SpanBoundary; end: SpanBoundary}): AnchorSpan
 export function resolveSpan(span: AnchorSpan, doc: Source): {status: 'verified' | 'conflict' | 'reviewRequired'}

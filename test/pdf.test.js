@@ -433,6 +433,15 @@ test('review regression: coordinates past the PDF real-number limit never become
     getPage: async () => ({view, rotate: 0, getTextContent: async () => ({items: list, styles})})})
   const ext = await extractPdf(docWith())
   const withQuad = quad => ({...ext, pages: [{...ext.pages[0], spans: [{...ext.pages[0].spans[0], quad}]}]})
+  const points = ext.pages[0].spans[0].quad
+  const range = {page: 1, start: 0, end: 4}
+  const spans = Object.setPrototypeOf(Array(1), ext.pages[0].spans)
+  throwsClean(() => highlight({...ext, pages: [{...ext.pages[0], spans}]}, range), 'invalid extraction')
+  const inherited = Object.setPrototypeOf(Array(8), points)
+  throwsClean(() => highlight(withQuad(inherited), range), 'invalid extraction')
+  const sparse = Array(8)
+  sparse[Symbol.iterator] = () => points.values()
+  throwsClean(() => highlight(withQuad(sparse), range), 'invalid extraction')
   // Before the fix: pdf [Infinity, 0, Infinity, 10] and normalized.x Infinity (null in JSON).
   throwsClean(() => highlight(withQuad([1e306, 0, 1e306 + 10, 0, 1e306 + 10, 10, 1e306, 10]), {page: 1, start: 0, end: 4}),
     'invalid extraction')
@@ -447,6 +456,8 @@ test('review regression: coordinates past the PDF real-number limit never become
   assert.equal(edge.boxes[0].visibility, 'partial')
   // Extraction turns an item or page that would overflow into an explicit 'error' gap instead of non-finite numbers.
   for (const doc of [
+    docWith({list: [items[0], , items[0]]}),
+    docWith({view: Object.setPrototypeOf(Array(4), [0, 0, 200, 200])}),
     docWith({list: [{...items[0], transform: [1e300, 0, 0, 1e300, 1e300, 0]}]}),
     docWith({list: [{...items[0], width: 1e308, transform: [10, 0, 0, 10, 1e308, 50]}]}),
     docWith({list: [{...items[0], fontName: 'f'}], styles: {f: {ascent: 1e308, descent: -1e308}}}),
@@ -479,4 +490,27 @@ test('hardening: PDF.js-shaped data is read once, and a throwing getter becomes 
     assert.deepEqual([gap.pages[0].status, gap.pages[0].reason], ['needsExtraction', 'error'])
     assert.ok(!JSON.stringify(gap).includes(SECRET))
   }
+})
+
+test('PDF methods are read once and each text item, page and span is copied before the next getter', async () => {
+  const reused = values => {
+    const row = {}
+    return Object.defineProperties([], values.map(value => ({get: () => Object.assign(row, value)})))
+  }
+  const items = reused(['A', 'B'].map(str => ({str, transform: [10, 0, 0, 10, 5, 5]})))
+  let pages = 0, labels = 0
+  const doc = {numPages: 2,
+    get getPage() {
+      pages++
+      return async () => ({view: [0, 0, 100, 100], getTextContent: async () => ({items})})
+    },
+    get getPageLabels() { labels++; return async () => ['a', 'b'] }}
+  const map = await extractPdf(doc)
+  assert.equal(map.pages[0].text, 'AB')
+  assert.deepEqual([pages, labels], [1, 1])
+  assert.deepEqual(pdfSource({...map, pages: reused(map.pages)}, id('1')).pages, ['AB', 'AB'])
+  const range = {page: 1, start: 0, end: 2}
+  const expected = highlight(map, range)
+  map.pages[0].spans = reused(map.pages[0].spans)
+  assert.deepEqual(highlight(map, range), expected)
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {anchor} from '../index.js'
-import {extractPdfBytes, confirmPdfRelocation, highlight, pdfSource, relocatePdf, resolvePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
+import {extractPdf, extractPdfBytes, confirmPdfRelocation, highlight, pdfSource, relocatePdf, resolvePdf, revalidatePdfConfirmation, DecisionLog} from '../pdf.js'
 import {applyOcrResults, createOcrAdapter} from '../ocr.js'
 import {twoPagePdf} from '../fixtures/synthetic-pdf.js'
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -37,6 +37,30 @@ test('bilingual OCR preserves uncertain text, dates, table columns, amounts and 
   assert.throws(() => { page.ocr.spans[0].confidence = 1 })
   assert.throws(() => applyOcrResults(mixed, [{...bilingualScan, confidence: 2}]), /^Error: invalid OCR result$/)
   await assert.rejects(createOcrAdapter(async () => { throw Error('private text') })(mixed), /^Error: OCR failed$/)
+})
+
+test('OCR rejects incomplete quads before accepting a page and reads each coordinate once', async () => {
+  const result = quad => ({page: 2, text: 'X', confidence: 1, ambiguities: [],
+    spans: [{start: 0, end: 1, confidence: 1, quad}]})
+  const points = [10, 20, 30, 20, 30, 10, 10, 10]
+  const partial = [...points]
+  delete partial[3]
+  const inherited = Object.setPrototypeOf(Array(8), points)
+  for (const quad of [Array(8), partial, inherited, points.slice(1), [...points, 0],
+    ...[undefined, '1', NaN, Infinity, -3.404e38].map(n => [...points.slice(0, 7), n])]) {
+    throwsClean(() => applyOcrResults(mixed, [result(quad)]), 'invalid OCR result')
+    await assert.rejects(createOcrAdapter(() => result(quad))(mixed), /^Error: OCR failed$/)
+  }
+  for (const results of [Array(1), [{...result(points), spans: Array(1)}], [{...result(points), ambiguities: Array(1)}]]) {
+    throwsClean(() => applyOcrResults(mixed, results), 'invalid OCR result')
+  }
+  const reads = points.map(() => 0)
+  const quad = [...points]
+  points.forEach((n, i) => Object.defineProperty(quad, i, {get: () => ++reads[i] === 1 ? n : NaN}))
+  const map = applyOcrResults(mixed, [result(quad)])
+  assert.deepEqual(reads, Array(8).fill(1))
+  assert.deepEqual(map.pages[1].spans[0].quad, points)
+  assert.equal(highlight(map, {page: 2, start: 0, end: 1}).boxes.length, 1)
 })
 
 test('OCR can reveal a duplicate; invalidations are append-only and do not reactivate prior decisions', () => {
@@ -87,13 +111,20 @@ test('an OCR confidence change alone invalidates a complete decision even with i
 test('stored OCR evidence is checked as strictly as new OCR evidence, with the documented error', () => {
   const good = applyOcrResults(mixed, [{page: 2, text: 'Synthetic copy', confidence: 1, ambiguities: ['smudge'],
     spans: [{start: 0, end: 9, confidence: 1}, {start: 10, end: 14, confidence: 0.5}]}])
+  const rows = structuredClone(good)
+  const row = {}
+  rows.pages[1].ocr.spans = Object.defineProperties([], good.pages[1].ocr.spans.map(value => ({
+    get: () => Object.assign(row, value),
+  })))
+  assert.equal(relocatePdf(original, rows, identity).extractionId, good.extractionId)
   const span = {start: 0, end: 9, confidence: 1}
   const holes = [span]
   holes.length = 2
   const cases = {
     text: ['Another text', 7], confidence: ['1', NaN, -0.1, 1.1, null, undefined, 1n],
     ambiguities: [null, 'x', [null], [''], [3], [{}], Array(1), {length: 0}],
-    spans: [null, 'x', [null], [42], [[]], holes, Array(1), {length: 0}, [{...span, start: -1}], [{...span, start: 0.5}], [{...span, end: 0}],
+    spans: [Object.setPrototypeOf(Array(1), [span]), null, 'x', [null], [42], [[]], holes, Array(1), {length: 0},
+      [{...span, start: -1}], [{...span, start: 0.5}], [{...span, end: 0}],
       [{...span, end: 15}], [{...span, confidence: '1'}], [{...span, confidence: 2}], [{start: 0, end: 9}], [{...span, start: 5}, span]],
   }
   const calls = [map => pdfSource(map, identity), map => relocatePdf(original, map, identity), map => resolvePdf(original, map, identity),
@@ -114,4 +145,15 @@ test('stored OCR evidence is checked as strictly as new OCR evidence, with the d
   const map = JSON.parse(JSON.stringify(good))
   map.pages[1].ocr = Object.fromEntries(Object.entries({...map.pages[1].ocr, engine: 'local'}).reverse())
   assert.equal(relocatePdf(original, map, identity).extractionId, good.extractionId)
+})
+
+test('OCR copies each page result before another getter updates it', async () => {
+  const blank = await extractPdf({numPages: 2, getPage: async () => ({
+    view: [0, 0, 100, 100], getTextContent: async () => ({items: []}),
+  })})
+  const row = {confidence: 1, ambiguities: [], spans: []}
+  const results = Object.defineProperties([], ['A', 'B'].map((text, i) => ({
+    enumerable: true, get: () => Object.assign(row, {page: i + 1, text}),
+  })))
+  assert.deepEqual(applyOcrResults(blank, results).pages.map(p => p.text), ['A', 'B'])
 })

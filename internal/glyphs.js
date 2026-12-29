@@ -1,5 +1,7 @@
 // PDF.js 6 OPS. Only simple 1:1 showText runs are eligible. Decline adjusted spacing,
 // TJ numbers, ligatures, reordered text and changed operator layouts rather than inventing widths.
+import {denseCopy, fail, isText} from './text.js'
+
 const SET_FONT = 37
 const SHOW_TEXT = 44
 const SPACING = [33, 34, 35] // setCharSpacing, setWordSpacing, setHScale
@@ -19,15 +21,38 @@ const END_ANNOTATION = 81
  * PDF.js resolves a font it could not load to an error string. The string is only tested, never kept or forwarded.
  * A font that PDF.js has not registered yet is still being installed for drawing, so it did load.
  */
-const failedFont = ({commonObjs}, id) => commonObjs.has(id) && typeof commonObjs.get(id) === 'string'
+const failedFont = (commonObjs, id) => commonObjs.has(id) && typeof commonObjs.get(id) === 'string'
 
 /** A glyph that is not known to be white space. Numbers between glyphs are TJ spacing. */
 const visible = glyph => typeof glyph === 'object' && !/^\s+$/.test(glyph.unicode)
 
+function readGlyph(glyph) {
+  if (!glyph || typeof glyph !== 'object') return glyph
+  const {unicode, vmetric, width} = glyph
+  return {unicode, vmetric: Array.isArray(vmetric) ? denseCopy(vmetric) ?? fail('invalid extraction') : vmetric, width}
+}
+
+function firstArgument(args) {
+  const list = denseCopy(args)
+  if (!list?.length) fail('invalid extraction')
+  return list[0]
+}
+
+function fontId(args) {
+  const id = firstArgument(args)
+  return isText(id) ? id : fail('invalid extraction')
+}
+
 /** The font an operator selects, or undefined when it selects none. */
 function selectedFont(fn, args) {
-  if (fn === SET_FONT) return args[0]
-  return fn === SET_GRAPHICS_STATE ? args?.[0]?.find?.(entry => entry?.[0] === 'Font')?.[1]?.[0] : undefined
+  if (fn === SET_FONT) return fontId(args)
+  if (fn !== SET_GRAPHICS_STATE) return undefined
+  const fonts = denseCopy(firstArgument(args), undefined, entry => {
+    const pair = denseCopy(entry) ?? fail('invalid extraction')
+    if (!pair.length) fail('invalid extraction')
+    return pair[0] === 'Font' ? fontId(pair[1]) : undefined
+  }) ?? fail('invalid extraction')
+  return fonts.find(id => id !== undefined)
 }
 
 /**
@@ -43,13 +68,19 @@ export async function readOperators(page) {
   let saved = [] // the q/Q stack of the page, or of the form that is running
   const callers = [] // [brokenFont, saved] of what called each running form
   const annotations = [] // [brokenFont, saved] of what was running before each annotation that is running
+  let commonObjs
   let anyBrokenFont = false
   let lostText = false
   try {
-    if ((page.getOperatorList ?? null) === null) return {runs: null, lostText} // a host's own page object without this evidence
-    const {fnArray, argsArray} = await page.getOperatorList()
-    if (!Array.isArray(fnArray) || !Array.isArray(argsArray) || fnArray.length !== argsArray.length) return {runs: null, lostText: true}
+    const {getOperatorList} = page
+    if (getOperatorList == null) return {runs: null, lostText} // a host's own page object without this evidence
+    const operators = await Reflect.apply(getOperatorList, page, [])
+    const fnArray = denseCopy(operators.fnArray)
+    const {argsArray} = operators
+    if (!fnArray || !Array.isArray(argsArray) || fnArray.length !== argsArray.length) return {runs: null, lostText: true}
     for (let i = 0; i < fnArray.length; i++) {
+      if (!Object.hasOwn(argsArray, i)) return {runs: null, lostText: true}
+      const args = argsArray[i]
       if (fnArray[i] === SAVE) saved.push(brokenFont)
       if (fnArray[i] === RESTORE) brokenFont = saved.pop() ?? brokenFont // PDF.js ignores a restore without a save
       if (fnArray[i] === BEGIN_FORM) {
@@ -64,15 +95,16 @@ export async function readOperators(page) {
       }
       if (fnArray[i] === END_ANNOTATION && annotations.length) [brokenFont, saved] = annotations.pop()
       const inAnnotation = annotations.length > 0
-      const font = selectedFont(fnArray[i], argsArray[i])
+      const font = selectedFont(fnArray[i], args)
       if (font !== undefined) {
-        brokenFont = failedFont(page, font)
+        commonObjs ??= page.commonObjs
+        brokenFont = failedFont(commonObjs, font)
         anyBrokenFont ||= brokenFont
       }
       if (SPACING.includes(fnArray[i]) && !inAnnotation) runs = null
       if (fnArray[i] !== SHOW_TEXT) continue
-      const glyphs = argsArray[i][0]
-      if (!Array.isArray(glyphs)) return {runs: null, lostText: true}
+      const glyphs = denseCopy(firstArgument(args), undefined, readGlyph)
+      if (!glyphs) return {runs: null, lostText: true}
       lostText ||= brokenFont || (inAnnotation && glyphs.some(visible))
       // A string in a font that failed to load has no glyphs, and so has an empty string (numbers are TJ spacing).
       if (!glyphs.some(g => typeof g === 'object')) continue
@@ -110,10 +142,18 @@ export function alignRuns(items, runs) {
   return next === drawn.length ? paired : none
 }
 
+// Largest PDF real number (ISO 32000-1, Annex C). Keep highlight arithmetic finite.
+export const inRange = value => Number.isFinite(value) && Math.abs(value) <= 3.403e38
+
+/** Read the eight coordinates by index. Neither a prototype nor an iterator may fill a hole. */
+export function readQuad(value) {
+  const quad = denseCopy(value, 8)
+  return quad?.every(inRange) ? quad : null
+}
+
 export function advancesFor(values, count) {
-  if (!Array.isArray(values) || values.length !== count) return null
-  const widths = Array.from(values)
-  if (!widths.every(w => Number.isFinite(w) && w >= 0)) return null
+  const widths = denseCopy(values, count)
+  if (!widths || !widths.every(w => Number.isFinite(w) && w >= 0)) return null
   const sum = widths.reduce((a, b) => a + b, 0)
   return sum > 0 && Number.isFinite(sum) ? widths : null
 }

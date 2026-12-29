@@ -7,13 +7,13 @@
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
 import {annotationsShowText} from './internal/annotations.js'
-import {advancesFor, alignRuns, fractions, readOperators} from './internal/glyphs.js'
+import {advancesFor, alignRuns, fractions, inRange, readOperators, readQuad} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
+  codePointLength, denseCopy, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
   ownFields, readAnchor, readOptions, readSource,
 } from './internal/text.js'
 
@@ -28,13 +28,9 @@ const REASONS = Object.freeze(['noText', 'limit', 'malformedText', 'error'])
 const DIRECTIONS = Object.freeze(['ltr', 'rtl', 'ttb'])
 const DEFAULT_ASCENT = 0.8
 const DEFAULT_DESCENT = -0.2
-// Largest PDF real number (ISO 32000-1, Annex C, Table C.1). A coordinate past it cannot come from a valid PDF, and
-// bounding every input coordinate by it keeps every sum, difference and ratio below finite (no Infinity or NaN).
-const MAX_COORDINATE = 3.403e38
 const IDENTITY_KEYS = new Set(['scope', 'id', 'version'])
 
 const finite = Number.isFinite
-const inRange = value => finite(value) && Math.abs(value) <= MAX_COORDINATE
 /** Round to `places` decimals. Past 2^53 a double has no fraction left, so the value is returned as is (no overflow). */
 const round = (value, places) => {
   const scale = 10 ** places
@@ -100,8 +96,8 @@ function normalizeRotation(rotate) {
 }
 
 function readView(view) {
-  const list = Array.isArray(view) ? Array.from(view) : []
-  if (list.length !== 4 || !list.every(inRange)) return null
+  const list = denseCopy(view, 4)
+  if (!list?.every(inRange)) return null
   const [x1, y1, x2, y2] = list
   const box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => round(v, 4))
   return box[2] > box[0] && box[3] > box[1] ? box : null
@@ -117,7 +113,8 @@ function readItem(item, styles) {
   if (typeof str !== 'string') return null
   const style = isRecord(styles) && typeof fontName === 'string' && Object.hasOwn(styles, fontName) ? styles[fontName] : undefined
   const {ascent, descent} = isObject(style) ? style : {}
-  return {str, dir, hasEOL, advances: Array.isArray(advances) ? Array.from(advances) : null, transform: Array.isArray(transform) ? Array.from(transform) : [], width, height, ascent, descent}
+  return {str, dir, hasEOL, advances: Array.isArray(advances) ? denseCopy(advances) ?? [] : null,
+    transform: denseCopy(transform) ?? [], width, height, ascent, descent}
 }
 
 /**
@@ -153,13 +150,13 @@ function quadOf({transform: t, width: w, height: h, ascent: rise, descent: fall,
 const gap = (page, label, reason, geometry = {rotation: null, view: null, size: null}) =>
   ({page, label, ...geometry, status: 'needsExtraction', reason, text: '', spans: []})
 
-async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
+async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
   let pdfPage
   let geometry
-  let list
+  let list, count
   let styles
   try { // PDF.js-shaped data is read only inside try blocks, so anything it throws becomes an 'error' gap
-    pdfPage = await pdfDocument.getPage(page)
+    pdfPage = await getPage(page)
     const rotation = normalizeRotation(pdfPage?.rotate)
     const view = readView(pdfPage?.view)
     if (rotation === null || view === null) return gap(page, label, 'error')
@@ -169,8 +166,9 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
     geometry = {rotation, view, userUnit, size: rotation % 180 ? {width: h, height: w} : {width: w, height: h}}
     const content = await pdfPage.getTextContent({includeMarkedContent: false, disableNormalization: true})
     const {items, styles: fonts} = isObject(content) ? content : {}
-    if (!Array.isArray(items)) return gap(page, label, 'error', geometry)
-    list = Array.from(items) // references only; each item is read lazily below, so a page over the limit stops early
+    list = items
+    count = Array.isArray(list) ? list.length : undefined
+    if (!isSafeInteger(count) || count < 0) return gap(page, label, 'error', geometry)
     styles = fonts
   } catch {
     return gap(page, label, 'error', geometry)
@@ -179,10 +177,12 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
   let length = 0
   const spans = []
   const items = []
-  for (const raw of list) {
+  // Read each item before the next getter can reuse it. Stop at the character limit.
+  for (let i = 0; i < count; i++) {
     let item
     try {
-      item = readItem(raw, styles)
+      if (!Object.hasOwn(list, i)) return gap(page, label, 'error', geometry)
+      item = readItem(list[i], styles)
     } catch {
       return gap(page, label, 'error', geometry)
     }
@@ -222,23 +222,24 @@ async function extractPage(pdfDocument, page, label, maxChars, glyphMetrics) {
  */
 export async function extractPdf(pdfDocument, options) {
   const {maxPages, maxCharsPerPage, glyphMetrics} = readOptions(options, LIMITS, DEFAULT_LIMITS)
-  const pageCount = isObject(pdfDocument) ? pdfDocument.numPages : undefined
-  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof pdfDocument.getPage !== 'function') fail('invalid PDF document')
+  const {numPages: pageCount, getPage} = isObject(pdfDocument) ? pdfDocument : {}
+  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof getPage !== 'function') fail('invalid PDF document')
   if (pageCount > MAX_DOCUMENT_PAGES) fail('page limit exceeded')
   let labels = null
-  if (typeof pdfDocument.getPageLabels === 'function') {
-    try {
-      const found = await pdfDocument.getPageLabels()
-      const list = Array.isArray(found) ? Array.from(found) : [] // a copy; holes become undefined and fail the check
-      if (list.length === pageCount && list.every(isWellFormedString)) labels = list
-    } catch {
-      labels = null // labels are display hints only; addressing uses physical page numbers
+  try {
+    const {getPageLabels} = pdfDocument
+    if (typeof getPageLabels === 'function') {
+      const list = denseCopy(await Reflect.apply(getPageLabels, pdfDocument, []), pageCount)
+      if (list?.every(isWellFormedString)) labels = list
     }
+  } catch {
+    labels = null // labels are display hints only; addressing uses physical page numbers
   }
+  const loadPage = page => Reflect.apply(getPage, pdfDocument, [page])
   const pages = []
   for (let page = 1; page <= pageCount; page++) {
     const label = labels ? labels[page - 1] : null
-    pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(pdfDocument, page, label, maxCharsPerPage, glyphMetrics))
+    pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(loadPage, page, label, maxCharsPerPage, glyphMetrics))
   }
   const extraction = {pageCount, truncated: pageCount > maxPages, needsExtraction: pages.filter(p => p.status !== 'extracted')
     .map(p => p.page), pages}
@@ -248,18 +249,20 @@ export async function extractPdf(pdfDocument, options) {
 /** Snapshot of the OCR evidence of one page, under the rules applyOcrResults() has for new evidence. */
 function readOcr(ocr, text, page) {
   const {text: read, confidence, ambiguities, spans} = isRecord(ocr) ? ocr : {}
-  if (read !== text || !isScore(confidence) || !Array.isArray(ambiguities) || !Array.isArray(spans)) fail('invalid extraction')
-  const flags = Array.from(ambiguities)
+  if (read !== text || !isScore(confidence)) fail('invalid extraction')
+  const flags = denseCopy(ambiguities) ?? fail('invalid extraction')
   if (!flags.every(isText)) fail('invalid extraction')
-  const length = spans.length ? pageLength(page, text) : 0
+  let length
   let previous = 0
-  return {confidence, ambiguities: flags, spans: Array.from(spans, item => {
+  const readings = denseCopy(spans, undefined, item => {
+    length ??= pageLength(page, text)
     const {start, end, confidence: score} = isRecord(item) ? item : {}
     if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length || !isScore(score))
       fail('invalid extraction')
     previous = end
     return {start, end, confidence: score}
-  })}
+  }) ?? fail('invalid extraction')
+  return {confidence, ambiguities: flags, spans: readings}
 }
 
 /**
@@ -269,11 +272,10 @@ function readOcr(ocr, text, page) {
 function readExtraction(extraction) {
   if (!isRecord(extraction)) fail('invalid extraction')
   const {pageCount, truncated, pages: rawPages, needsExtraction: rawGaps} = extraction
-  const list = Array.isArray(rawPages) ? Array.from(rawPages) : null
-  const listed = Array.isArray(rawGaps) ? Array.from(rawGaps) : null
-  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || list?.length !== pageCount || !listed)
+  const listed = denseCopy(rawGaps)
+  if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || !listed)
     fail('invalid extraction')
-  const pages = list.map((p, i) => {
+  const pages = denseCopy(rawPages, pageCount, (p, i) => {
     const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, incompleteText, text, spans} = isRecord(p) ? p : {}
     const view = status === 'extracted' ? readView(rawView) : null
     const ok = finite(userUnit) && userUnit > 0 && userUnit <= 75000 && page === i + 1 &&
@@ -286,7 +288,7 @@ function readExtraction(extraction) {
     if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
     const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text, p)
     return {[OWNER]: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
-  })
+  }) ?? fail('invalid extraction')
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
   return {pageCount, pages, truncated, needsExtraction: gaps}
@@ -330,14 +332,14 @@ function toViewport(x, y, [x1, y1, x2, y2], rotation) {
 /** Snapshot of one page's spans: ordered, inside the text, quads within the PDF number range. 'invalid extraction'. */
 function readSpans(spans, length) {
   let previous = 0
-  return Array.from(spans, item => {
+  return denseCopy(spans, undefined, item => {
     const {start, end, dir, quad: rawQuad, advances: rawAdvances} = isRecord(item) ? item : {}
-    const quad = Array.isArray(rawQuad) ? Array.from(rawQuad) : []
+    const quad = readQuad(rawQuad)
     if (!isSafeInteger(start) || !isSafeInteger(end) || start < previous || end <= start || end > length ||
-      !DIRECTIONS.includes(dir) || quad.length !== 8 || !quad.every(inRange)) fail('invalid extraction')
+      !DIRECTIONS.includes(dir) || !quad) fail('invalid extraction')
     previous = end
     return {start, end, dir, quad, advances: advancesFor(rawAdvances, end - start)}
-  })
+  }) ?? fail('invalid extraction')
 }
 
 /**

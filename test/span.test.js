@@ -23,6 +23,8 @@ test('graphemeSafe checks, but never rounds, code point boundaries', () => {
 test('a span preserves exact page segments, never silently relocates and reports lossy input', () => {
   const span = core.anchorSpan(source, selection)
   assert.deepEqual(span.segments.map(s => s.quote), ['🧭', '报告', 'end'])
+  const segments = Object.setPrototypeOf(Array(3), span.segments)
+  assert.throws(() => core.resolveSpan({...span, segments}, source), /^Error: invalid anchor$/)
   assert.equal(core.resolveSpan(span, source).status, 'verified')
   assert.equal(core.resolveSpan(span, {...source, version: 'B'}).status, 'reviewRequired')
   assert.equal(core.resolveSpan(span, {...source, pages: ['pre🧭 plus', '报告', 'end!']}).status, 'conflict')
@@ -31,6 +33,8 @@ test('a span preserves exact page segments, never silently relocates and reports
     const list = JSON.parse(JSON.stringify(w3c.toSpecificResource(span, source, options)))
     assert.equal(list.type, 'List')
     assert.deepEqual(w3c.fromSpecificResource(list, source, options), {status: 'anchored', span, lossy: false, warnings: []})
+    const items = Object.setPrototypeOf(Array(3), list.items)
+    assert.equal(w3c.fromSpecificResource({...list, items}, source, options).status, 'unsupported')
     list.items.splice(1, 1)
     const result = w3c.fromSpecificResource(list, source, options)
     assert.equal(result.lossy, true)
@@ -48,4 +52,29 @@ test('RangeSelector endpoints can only specify one resource; multi-page needs a 
   const unsupported = w3c.toRangeSelector(core.anchorSpan(source, selection), source, {resources})
   assert.equal(unsupported.status, 'unsupported')
   assert.equal(unsupported.lossy, true)
+})
+
+test('span and list validation use the same entries that were read', () => {
+  const span = core.anchorSpan(source, selection)
+  const changingLength = values => {
+    let reads = 0
+    return new Proxy([...values], {get(array, key) {
+      if (key === 'length') return reads++ ? 0 : array.length
+      return array[key]
+    }})
+  }
+  const segments = changingLength([{...span.segments[0], quote: 'Z'}])
+  assert.equal(core.resolveSpan({...span, segments}, source).status, 'conflict')
+  const list = w3c.toSpecificResource(span, source, {resources})
+  const items = changingLength(list.items)
+  assert.deepEqual(w3c.fromSpecificResource({...list, items}, source, {resources}).span, span)
+  const purpose = changingLength([''])
+  assert.throws(() => w3c.fromSpecificResource({...list.items[0], purpose}, source, {resources}), /^Error: invalid selector$/)
+
+  const row = {}
+  const reused = Object.defineProperties([], {
+    0: {get: () => Object.assign(row, span.segments[0])},
+    1: {get: () => Object.assign(row, span.segments[1])},
+  })
+  assert.equal(core.resolveSpan({...span, segments: reused}, source).status, 'verified')
 })

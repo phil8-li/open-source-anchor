@@ -52,12 +52,13 @@ product: identity, storage, permissions and OCR quality.
 Node.js 22.12+ or 24. No accounts, paid APIs, model or runtime dependencies. This is a reference implementation with open work. The private npm flag prevents accidental registry publication.
 
 ~~~sh
+npm ci
 npm test
 node example.mjs
 npm pack
 ~~~
 
-`npm test` runs the PDF tests against the optional `pdfjs-dist` devDependency, so run `npm ci` first in a clone. The core needs no installation.
+`npm ci` installs `pdfjs-dist` for the PDF tests. The core needs no installation.
 
 Use the filename printed by `npm pack` in a separate ESM project, for example `npm install /absolute/path/to/open-source-anchor-0.5.0.tgz`. Import using the package name. No npm registry availability is implied.
 
@@ -83,7 +84,7 @@ Each page is a separate string. Physical pages start at 1. Offsets count Unicode
 | `open-source-anchor/viewer` | `renderPdfPage`, `overlayRects` | host supplies a PDF.js page and canvas |
 | `open-source-anchor/react` | decorative `HighlightOverlay` | optional peer React 18 or 19; TypeScript users also install matching React types |
 
-Every function validates its input and throws an `Error` with a fixed message (listed in the [declarations](index.d.ts)). Messages never contain source text, quotes or caller identifiers. No function changes its arguments. Each input field is read once, so a getter or proxy cannot change a value after validation. Objects checked against a key list (options, confirmation choices, W3C selectors, the PDF identity) must be plain: an object literal, parsed JSON or a null-prototype object; inherited keys are rejected. A `Source` or `Anchor` may still be a class instance, as in 0.1.0.
+Every function validates its input and throws an `Error` with a fixed message (listed in the [declarations](index.d.ts)). Messages never contain source text, quotes or caller identifiers. No function changes its arguments. Each input field is read once, so a getter or proxy cannot change a value after validation. Objects checked against a key list (options, confirmation choices, W3C selectors, the PDF identity) must be plain: an object literal, parsed JSON or a null-prototype object; inherited keys are rejected. A `Source` or `Anchor` may still be a class instance, as in 0.1.0. Arrays must have an own element at each index.
 
 ## Reviewable relocation (SA-07)
 
@@ -161,7 +162,10 @@ not a measurement. OCR results without geometry have no overlay, not a fabricate
 
 `applyOcrResults(extraction, [{page: 2, text: '日期 2O26', confidence: 0.7, spans: [], ambiguities: ['O or zero']}])`
 returns a new map. Low confidence or any ambiguity leaves `uncertainPages` and prevents uniqueness.
-Stored OCR evidence is checked in the same way when an extraction is read back.
+Omit `quad` when a span has no geometry. If supplied, it must contain eight finite coordinates within ±3.403e38.
+A missing or invalid coordinate makes `applyOcrResults` throw `invalid OCR result`. The adapter returned by
+`createOcrAdapter` rejects with `OCR failed`. Stored OCR text and confidence are checked on read, and
+`highlight` validates stored geometry for the requested page.
 See [migration](docs/MIGRATION.md), [examples and limitations](docs/ABOUT.md), [benchmarks](docs/BENCHMARKS.md)
 and the [changelog](CHANGELOG.md).
 

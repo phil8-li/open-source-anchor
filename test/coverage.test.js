@@ -44,6 +44,10 @@ test('a selection must be explicit, unmodified, current, and bound to the origin
     {from: {...choice.from, version: 'other'}}, {scope: 'other'}, {extractionId: 'changed'}]) {
     assert.equal(confirm({...choice, ...patch}, action).status, 'reopenReview')
   }
+  const missingPages = Object.setPrototypeOf(Array(1), [2])
+  assert.equal(confirm({...choice, missingPages}, action).status, 'reopenReview')
+  assert.throws(() => pdf.serializePdfAnchor({...local.anchor, missingPages}), /^Error: invalid confirmation$/)
+  assert.equal(pdf.revalidatePdfConfirmation({...local, missingPages}, scan, id).status, 'reopenReview')
   assert.deepEqual(confirm(JSON.parse(JSON.stringify(choice)), action), local)
   assert.throws(() => local.anchor.missingPages.pop())
   assert.throws(() => pdf.deserializePdfAnchor(JSON.stringify({...local.anchor, missingPages: []})), /^Error: invalid confirmation$/)

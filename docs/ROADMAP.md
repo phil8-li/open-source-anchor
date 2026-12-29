@@ -2,9 +2,9 @@
 
 - Baseline: SA-01..07, plain text, page selectors, extraction and human relocation.
 - Then: SA-08, local confirmation versus complete coverage.
-- Then: SA-09..14, measured advances, local OCR, spans, decision history, viewer and demo. On `main` as 0.3.0.
-- In review: SA-15, the reference integration, as 0.4.0.
-- In review: SA-16, review inside one version, as 0.5.0.
+- 0.3.0 added SA-09..14, measured advances, local OCR, spans, decision history, viewer and demo.
+- 0.4.0 added SA-15, the reference integration.
+- 0.5.0 added SA-16, review inside one version. `main` includes SA-01..16 at 0.5.0.
 
 ## Before release
 

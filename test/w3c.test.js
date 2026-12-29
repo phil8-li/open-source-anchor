@@ -217,6 +217,10 @@ test('review regression: a UTF-16 position read as code points past the page end
 
 test('review regression: sparse target arrays and repeated source arrays are invalid selectors, not spans', () => {
   const target = toSpecificResource(ref, doc, {resources})
+  const selector = Object.setPrototypeOf(Array(2), target.selector)
+  throwsClean(() => fromSpecificResource({...target, selector}, doc, {resources}), 'invalid selector')
+  throwsClean(() => fromSpecificResource({...target, purpose: Object.setPrototypeOf(Array(1), ['linking'])}, doc, {resources}), 'invalid selector')
+  throwsClean(() => fromSpecificResource(target, doc, {resources: Object.setPrototypeOf(Array(resources.length), resources)}), 'invalid resources')
   // Before the fix: 'selector spans resources', because Array#map skipped the hole.
   throwsClean(() => fromSpecificResource([target, ,], doc, {resources}), 'invalid selector') // eslint-disable-line no-sparse-arrays
   throwsClean(() => fromSpecificResource([, target], doc, {resources}), 'invalid selector') // eslint-disable-line no-sparse-arrays

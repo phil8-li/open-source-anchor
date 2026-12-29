@@ -2,6 +2,14 @@
 
 ## 0.5.0 — private review build
 
+- Fixed: OCR rejects a quad with missing coordinates before accepting the page. Previously the error surfaced only
+  during highlighting. A stored quad with inherited coordinates also fails validation when highlighted.
+- Fixed: array entries inherited from a prototype or supplied only by an iterator no longer fill gaps in page,
+  span, coverage or selector lists. Missing PDF text items cause an `error` gap. Sparse operator, glyph or
+  annotation lists leave the page uncertain.
+- Fixed: changing array lengths could let stale spans verify or bypass W3C list checks. Each record is read
+  before the next entry can overwrite it, including PDF annotations, glyphs and OCR results.
+- Fixed: a missing font ID in a text or graphics state operator now leaves coverage partial.
 - SA-16: `relocatePdf(..., {includeSameRevision: true})` also lists the matches inside the version the quotation came from, and
   `confirmPdfRelocation` accepts them. A passage can be confirmed where it was selected, and again after the reading changed.
 - Fixed: text that a page shows in a form field, a note or a stamp was not reported as missing from the page text, so a match
@@ -38,7 +46,7 @@
 
 See [migration](docs/MIGRATION.md) for the one changed assertion.
 
-## 0.3.0 — on main
+## 0.3.0
 
 - SA-08: extraction-bound PDF choices, independent coverage and uniqueness, explicit selection and revalidation.
 - SA-09: glyph-aware highlights, flagged uniform fallback, UserUnit scaling and optional grapheme-safe export.

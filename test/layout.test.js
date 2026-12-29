@@ -337,6 +337,15 @@ test('SA-15: when the check for lost text cannot run, the page is not counted as
     'operators that are not a list': {getOperatorList: list({length: 0}, [])},
     'arguments that are not a list': {getOperatorList: list([], undefined)},
     'lists of different length': {getOperatorList: list([37, 44], [['f', 10]])},
+    'missing operator': {getOperatorList: list(Array(1), [[]])},
+    'missing arguments': {getOperatorList: list([10], Array(1))},
+    'missing font ID': {getOperatorList: list([37, 44], [[, 12], [[]]])},
+    'inherited font ID': {getOperatorList: list([37, 44], [Object.setPrototypeOf([, 12], ['f']), [[]]])},
+    'undefined font ID': {getOperatorList: list([37, 44], [[undefined, 12], [[]]])},
+    'missing graphics state font': {getOperatorList: list([9, 44], [[[['Font', [, 12]]]], [[]]])},
+    'missing graphics state value': {getOperatorList: list([9, 44], [[[['Font']]], [[]]])},
+    'missing glyph': {getOperatorList: list([44], [[Array(1)]])},
+    'missing graphics state entry': {getOperatorList: list([9], [[Array(1)]])},
     'text without arguments': {getOperatorList: list([37, 44], [['f', 10], null])},
     'text without glyphs': {getOperatorList: list([37, 44], [['f', 10], ['ok']])},
     'a font registry that throws': {getOperatorList: list([37, 44], [['f', 10], [glyphs]]), commonObjs: {has() { throw Error('private') }}},
@@ -444,6 +453,9 @@ test('SA-15: when the annotations of a page cannot be read, the page is not coun
   const failing = {
     rejected: async () => { throw Error(secret) }, thrown() { throw Error(secret) }, 'not a function': 'annotations',
     'no list': async () => null, 'not a list': async () => ({length: 0}), 'an entry that is not an object': async () => [null],
+    'missing annotation': async () => Array(1),
+    'missing field value': async () => [{fieldValue: Array(1)}],
+    'missing option': async () => [{options: Array(1)}],
     'an entry that throws': async () => [{get fieldValue() { throw Error(secret) }}],
   }
   for (const [name, getAnnotations] of Object.entries(failing)) {
@@ -493,4 +505,29 @@ test('SA-15: annotations can be nested, and each one has a font state of its own
   assert.equal(await read([...body, broken, begin, form, good, end, empty]), true)
   assert.equal(await read([...body, begin, form, broken, end]), true, 'after a form without an end the font is unknown')
   assert.equal(await read([...body, begin, form, good, formEnd, end, empty]), undefined)
+})
+
+test('annotation checks keep the first field value even when a later entry reuses the object', async () => {
+  const reused = key => {
+    const row = {}
+    return Object.defineProperties([], {
+      0: {get: () => Object.assign(row, {[key]: quote})},
+      1: {get: () => Object.assign(row, {[key]: ''})},
+    })
+  }
+  let reads = 0
+  const box = {checkBox: true, exportValue: quote, get fieldValue() { return reads++ ? 'Off' : quote }}
+  for (const entries of [reused('fieldValue'), [{options: reused('displayValue')}], [box]]) {
+    let methods = 0
+    const extraction = await extractPdf({numPages: 1, getPage: async () => ({
+      view: [0, 0, 100, 100],
+      getTextContent: async () => ({items: [{str: quote, transform: [10, 0, 0, 10, 5, 5]}]}),
+      get getAnnotations() { methods++; return async () => entries },
+    })})
+    const review = relocatePdf(ref, extraction, id)
+    assert.equal(review.coverage, 'partial')
+    assert.equal(review.uniquenessProven, false)
+    assert.equal(methods, 1)
+  }
+  assert.equal(reads, 1)
 })

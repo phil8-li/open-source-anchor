@@ -1,6 +1,7 @@
 // Local adapter only: the host supplies recognition, not a URL or an automatically corrected transcript.
-import {codePointLength, fail, isScore, isText, keysWithin, ownFields} from './internal/text.js'
+import {codePointLength, denseCopy, fail, isScore, isText, keysWithin, ownFields} from './internal/text.js'
 import {fingerprint, seal} from './internal/coverage.js'
+import {readQuad} from './internal/glyphs.js'
 import {pdfSource} from './pdf.js'
 
 const reject = () => fail('invalid OCR result')
@@ -11,17 +12,16 @@ function transcribe(map, input, seen) {
   const result = ownFields(input)
   if (!result || !keysWithin(result, PAGE_KEYS)) reject()
   const {page, text, confidence, ambiguities, spans} = result
-  if (!Number.isSafeInteger(page) || seen.has(page) || !isText(text) || !isScore(confidence) ||
-    !Array.isArray(ambiguities) || !Array.isArray(spans)) reject()
+  if (!Number.isSafeInteger(page) || seen.has(page) || !isText(text) || !isScore(confidence)) reject()
   seen.add(page)
   const previous = map.pages[page - 1]
   if (!previous?.view || (previous.status !== 'needsExtraction' && !previous.ocr && !previous.incompleteText) || previous.reason === 'limit') reject()
-  const flags = Array.from(ambiguities)
+  const flags = denseCopy(ambiguities) ?? reject()
   if (!flags.every(isText)) reject()
   let last = 0
   const length = codePointLength(text)
   const geometry = []
-  const readings = Array.from(spans, value => {
+  const readings = (denseCopy(spans) ?? reject()).map(value => {
     const span = ownFields(value)
     if (!span || !keysWithin(span, SPAN_KEYS)) reject()
     const {start, end, confidence, dir = 'ltr', quad} = span
@@ -29,8 +29,9 @@ function transcribe(map, input, seen) {
       !isScore(confidence) || !['ltr', 'rtl', 'ttb'].includes(dir)) reject()
     last = end
     if (quad !== undefined) {
-      if (!Array.isArray(quad) || quad.length !== 8 || !quad.every(n => Number.isFinite(n) && Math.abs(n) <= 3.403e38)) reject()
-      geometry.push({start, end, dir, quad: [...quad]})
+      const points = readQuad(quad)
+      if (!points) reject()
+      geometry.push({start, end, dir, quad: points})
     }
     return {start, end, confidence}
   })
@@ -49,9 +50,10 @@ function snapshot(extraction) {
 export function applyOcrResults(extraction, results) {
   try {
     const map = snapshot(extraction)
-    if (!Array.isArray(results) || results.length > map.pageCount) reject()
+    const pages = denseCopy(results, undefined, (result, i) =>
+      i < map.pageCount ? structuredClone(result) : reject()) ?? reject()
     const seen = new Set()
-    for (const result of structuredClone(results)) transcribe(map, result, seen)
+    for (const result of pages) transcribe(map, result, seen)
     map.needsExtraction = map.needsExtraction.filter(n => !seen.has(n))
     map.extractionId = fingerprint(map)
     return seal(map)

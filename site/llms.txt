@@ -2,7 +2,7 @@
 
 > Open Source Anchor by Haoyang (Phil) Li (phil8-li) is an open-source, MIT-licensed ESM citation library that resolves page-local text references across revised documents and PDFs in exact Unicode code points without silent fuzzy retargeting, with W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation.
 
-Version 0.5.0 · 150 passing tests · 0 required dependencies (optional peers: pdfjs-dist, react) · MIT License · Author: Haoyang (Phil) Li (https://www.haoyangli.com). Not published to npm (`"private": true`).
+Version 0.5.0 · 156 Node tests · 0 required dependencies (optional peers: pdfjs-dist, react) · MIT License · Author: Haoyang (Phil) Li (https://www.haoyangli.com). Not published to npm (`"private": true`).
 
 Note on GitHub Pages: canonical URLs below target `https://phil8-li.github.io/open-source-anchor/` (pending GitHub Pages enablement; all docs and the `demo/` playground also run locally from the repository checkout).
 

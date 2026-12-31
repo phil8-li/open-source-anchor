@@ -1,6 +1,6 @@
 import type {Anchor, AnchorSpan, Range} from './index.js'
 import type {
-  ExtractionGapReason, PdfCandidate, PdfConfirmation, PdfDocumentLike,
+  ExtractionGapReason, PdfCandidate, PdfConfirmation, PdfDocumentLike, PdfLayoutCopies,
   PdfExtraction, PdfIdentity, PdfJsLike, PdfPageSize, PdfReflowConfirmation, PdfReflowSuggestion,
 } from './pdf.js'
 
@@ -26,6 +26,8 @@ export type ReviewItem = {
   /** Exact matches first, then reflow suggestions. */
   matches: readonly ReviewMatch[]
   truncated: boolean
+  /** Only with the option `layoutCopies`, and not for a quotation over more than one page. */
+  layoutCopies?: PdfLayoutCopies
   decision?: ReviewDecision
   reasons: readonly string[]
 }
@@ -37,6 +39,10 @@ export type ReviewState = {
 export type ReviewInput = {
   extraction: PdfExtraction; document: PdfIdentity; quotes: readonly ReviewQuote[]
   decisions?: readonly ReviewDecision[]; maxCandidates?: number
+  /** Passed to relocatePdf(). Default false. */
+  layoutCopies?: boolean
+  /** Passed to relocatePdfReflow(). Default false. */
+  inferredSpaces?: boolean
 }
 export function computeReviewState(input: ReviewInput): ReviewState
 

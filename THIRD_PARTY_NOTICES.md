@@ -25,7 +25,7 @@ The open-source-anchor package is MIT licensed (see [LICENSE](LICENSE)). The pac
 `fixtures/cjk-font.js` contains 140 characters of Noto Sans SC Regular, renamed "OSA Fixture SC", for the synthetic PDF
 files. Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. It is licensed under the
 [SIL Open Font License 1.1](fixtures/OFL.txt), not MIT, and stays under it. The core and all entry points never load it.
-Source: npm `@expo-google-fonts/noto-sans-sc` 0.4.1; `scripts/make-fixture-font.py` in the repository rebuilds the subset.
+Source: npm `@expo-google-fonts/noto-sans-sc` 0.4.1; `scripts/make-fixture-font.py` in the repository rebuilds the subset (built with `fonttools` 4.60.1, MIT, not bundled).
 
 ## Specifications referenced (no text copied)
 

@@ -13,18 +13,22 @@ import {
 const {confirmPdfRelocation, extractPdf, highlight, loadPdfJs, pdfSource, relocatePdf, revalidatePdfConfirmation} = pdfApi
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
-const INPUT_KEYS = new Set(['extraction', 'document', 'quotes', 'decisions', 'maxCandidates'])
+const INPUT_KEYS = new Set(['extraction', 'document', 'quotes', 'decisions', 'maxCandidates', 'layoutCopies', 'inferredSpaces'])
 const QUOTE_KEYS = new Set(['id', 'ref', 'label', 'originExtraction'])
 const CONFIRMED_KEYS = new Set(['quoteId', 'type', 'decision', 'ref'])
 const REJECTED_KEYS = new Set(['quoteId', 'type', 'version', 'extractionId', 'ref'])
 const VIEWER_KEYS = new Set([
   'extraction', 'pdf', 'pdfjs', 'pdfDocument', 'renderPage', 'theme', 'scale', 'styles',
-  'document', 'quotes', 'decisions', 'maxCandidates', 'onConfirm', 'onReject', 'onReopen', 'onRequestOcr',
+  'document', 'quotes', 'decisions', 'maxCandidates', 'layoutCopies', 'inferredSpaces', 'onConfirm', 'onReject', 'onReopen', 'onRequestOcr',
 ])
 const THEMES = new Set(['auto', 'light', 'dark'])
 const MAX_CONTEXT_CHARS = 80
 const DEFAULT_MAX_CANDIDATES = 10
 const validMaxCandidates = intWithin(1, 1000)
+// Options of the search that are off unless the host asks for them.
+const SEARCH_FLAGS = ['layoutCopies', 'inferredSpaces']
+const validFlags = fields => SEARCH_FLAGS.every(key => fields[key] === undefined || typeof fields[key] === 'boolean')
+const searchOptions = fields => Object.fromEntries(['maxCandidates', ...SEARCH_FLAGS].filter(key => fields[key] !== undefined).map(key => [key, fields[key]]))
 
 const REASON_TEXT = Object.freeze({
   duplicateQuoteRevealed: 'Another copy of this quotation was found.',
@@ -39,7 +43,7 @@ const REASON_TEXT = Object.freeze({
 
 const GAP_LABELS = Object.freeze({
   noText: 'no text layer',
-  incompleteText: 'incomplete text (missing font or unreadable annotation)',
+  incompleteText: 'some text is missing, hidden or unreadable',
   uncertainOcr: 'uncertain OCR',
   malformedText: 'malformed text',
   error: 'could not be read',
@@ -54,6 +58,7 @@ const TRANSFORM_LABELS = Object.freeze({
   'page-break': 'Page break',
   'skipped-header-footer': 'Skipped header/footer',
   'skipped-footnote': 'Skipped footnote',
+  'inferred-space': 'Extra space',
 })
 
 const STATUS_LABELS = Object.freeze({
@@ -670,9 +675,10 @@ function copyExtraction(raw) {
   const {pageCount, truncated, needsExtraction, pages, extractionId} = raw
   const copy = denseCopy(pages, pageCount, value => {
     if (!isRecord(value)) fail('invalid extraction')
-    const {page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr, label, size} = value
+    const {page, status, reason, rotation, userUnit, view, incompleteText, inferredSpaces, text, spans, ocr, label, size} = value
     if (ocr !== undefined && !isRecord(ocr)) fail('invalid extraction')
     return {page, status, reason, rotation, userUnit, incompleteText, text, label,
+      ...(inferredSpaces === undefined ? {} : {inferredSpaces: denseCopy(inferredSpaces) ?? null}),
       spans: denseCopy(spans, undefined, copySpan),
       size: size && {width: size.width, height: size.height},
       view: Array.isArray(view) ? denseCopy(view) : view,
@@ -783,7 +789,7 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
   const fields = ownFields(input)
   if (!fields || !keysWithin(fields, INPUT_KEYS)) fail('invalid options')
   const {extraction: rawExtraction, document: rawDoc, quotes: rawQuotes, decisions: rawDecisions, maxCandidates: rawMax} = fields
-  if (rawMax !== undefined && !validMaxCandidates(rawMax)) fail('invalid options')
+  if ((rawMax !== undefined && !validMaxCandidates(rawMax)) || !validFlags(fields)) fail('invalid options')
   const maxCandidates = rawMax ?? DEFAULT_MAX_CANDIDATES
   const extraction = reviewExtraction(rawExtraction)
   const source = pdfSource(extraction, rawDoc)
@@ -800,6 +806,7 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
     const matches = []
     const exactRanges = new Set()
     let truncated = false
+    let layoutCopies
 
     if (!quote.span) {
       const exactReview = relocatePdf(quote.ref, extraction, identity, {
@@ -807,8 +814,10 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
         includeContext: true,
         maxContextChars: MAX_CONTEXT_CHARS,
         maxCandidates,
+        ...(fields.layoutCopies ? {layoutCopies: true} : {}),
       })
       truncated = Boolean(exactReview.truncated)
+      ;({layoutCopies} = exactReview)
       for (const candidate of exactReview.candidates) {
         const ranges = [{page: candidate.page, start: candidate.start, end: candidate.end}]
         exactRanges.add(rangeSignature(ranges))
@@ -823,6 +832,7 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
         includeContext: true,
         maxContextChars: MAX_CONTEXT_CHARS,
         maxCandidates,
+        ...(fields.inferredSpaces ? {inferredSpaces: true} : {}),
         ...(quote.originExtraction !== undefined ? {originExtraction: quote.originExtraction} : {}),
       })
       if (reflowReview?.truncated) truncated = true
@@ -870,6 +880,7 @@ export function computeReviewStateWith(input, hooks = defaultHooks()) {
       status,
       matches,
       truncated,
+      ...(layoutCopies !== undefined ? {layoutCopies} : {}),
       ...(decision !== undefined ? {decision} : {}),
       reasons,
     }
@@ -1012,7 +1023,7 @@ function validateViewerOptions(raw, partial = false) {
     fail('invalid scale')
   }
   if (fields.styles !== undefined && typeof fields.styles !== 'boolean') fail('invalid options')
-  if (fields.maxCandidates !== undefined && !validMaxCandidates(fields.maxCandidates)) fail('invalid options')
+  if ((fields.maxCandidates !== undefined && !validMaxCandidates(fields.maxCandidates)) || !validFlags(fields)) fail('invalid options')
   if (fields.renderPage !== undefined && typeof fields.renderPage !== 'function') fail('invalid options')
   if (!partial && (fields.document === undefined || fields.quotes === undefined)) fail('invalid options')
   // Rendering and later click handlers must use the same reference as matching.
@@ -1822,7 +1833,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
         document: opts.document,
         quotes: opts.quotes,
         decisions: activeDecisions(),
-        ...(opts.maxCandidates !== undefined ? {maxCandidates: opts.maxCandidates} : {}),
+        ...searchOptions(opts),
       }
       state = computeReviewStateWith(input, hooks)
       loadError = null
@@ -2072,7 +2083,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
           document: opts.document,
           quotes: opts.quotes,
           decisions: activeDecisions(),
-          ...(opts.maxCandidates !== undefined ? {maxCandidates: opts.maxCandidates} : {}),
+          ...searchOptions(opts),
         }, hooks)
         activeExtraction = nextExtraction
         for (const [p, cached] of canvasCache) {
@@ -2180,7 +2191,7 @@ export function createReviewViewerWith(container, initialOptions, hooks = defaul
       if (sourceChanged && !Object.hasOwn(next, 'renderPage')) delete opts.renderPage
       if (identityChanged || sourceChanged || opts.pdfjs !== prev.pdfjs || contentChanged()) {
         loadSource(identityChanged)
-      } else if (activeExtraction && !['quotes', 'decisions', 'maxCandidates'].some(key => Object.hasOwn(next, key))) {
+      } else if (activeExtraction && !['quotes', 'decisions', 'maxCandidates', ...SEARCH_FLAGS].some(key => Object.hasOwn(next, key))) {
         render({preserveFocus: true})
       } else if (activeExtraction) {
         recompute({preserveFocus: true})

@@ -76,7 +76,13 @@ export type AnchorSpan = Readonly<Omit<Source, 'pages'> & {segments: readonly An
 export function anchorSpan(doc: Source, range: {start: SpanBoundary; end: SpanBoundary}): AnchorSpan
 export function resolveSpan(span: AnchorSpan, doc: Source): {status: 'verified' | 'conflict' | 'reviewRequired'}
 
-export type ReflowTransform = 'line-break' | 'whitespace' | 'hyphen-join' | 'ligature' | 'page-break' | 'skipped-header-footer' | 'skipped-footnote'
+/**
+ * 'ligature': one character stands for several letters, or for one joined letter, and the other text has the plain letters.
+ * Read are the Latin ligatures U+FB00 to U+FB06, the Hebrew U+FB4F and the Arabic presentation forms, such as U+FEFB for lam-alef.
+ */
+export type ReflowTransform = 'line-break' | 'whitespace' | 'hyphen-join' | 'ligature' | 'page-break' | 'skipped-header-footer' | 'skipped-footnote' |
+  /** Only from relocatePdfReflow() with `inferredSpaces: true`: a space that PDF.js made from a gap was read as nothing. */
+  'inferred-space'
 /** Exact text at one place. */
 export type ReflowSegment = Range & {quote: string}
 export type ReflowOrigin = {version: string; segments: readonly ReflowSegment[]}

@@ -35,7 +35,8 @@ function transcribe(map, input, seen) {
     }
     return {start, end, confidence}
   })
-  const {reason, incompleteText, ...base} = previous
+  // These describe the text that is replaced now, or how it was read.
+  const {reason, incompleteText, inferredSpaces, evidence, ...base} = previous
   map.pages[page - 1] = {...base, status: 'extracted', text, spans: geometry,
     ocr: {text, confidence, spans: readings, ambiguities: flags}}
 }

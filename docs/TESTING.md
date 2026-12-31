@@ -70,6 +70,8 @@ The main text suite has 1,000 positives, 100 negatives and 50 unread-page traps.
 20 positive cases. Profile labels do not establish results for actual exports from different applications.
 Run `node scripts/eval-reflow.mjs scripts/reflow-adapter.mjs --pdf` to include that supplement.
 
+A separate 30-file real-engine evaluation corpus lives under `eval/real-files/` (excluded from the npm tarball) with PDFs made locally using Chrome Headless (Skia/PDF), Apple AppKit/CoreGraphics/CoreText/PDFKit/sips, and `rsvg-convert` (Pango + HarfBuzz + cairo). Run `node scripts/eval-real-files.mjs --mode default` and `--mode strict` to reproduce the [30-file real-engine report](https://github.com/phil8-li/open-source-anchor/blob/main/eval/real-files/REPORT.md).
+
 For 0.3.0: the original scan reproduced local `verified` after flattening, the
 initial proportional edge was 61.105 pt instead of 54.44 pt, and the grapheme guard, span API and OCR adapter were absent.
 Regression coverage includes actual canvas draw origins, not only comparisons to the adapter's own rectangles.

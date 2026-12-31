@@ -249,3 +249,48 @@ function checkViewer(container: ReviewContainer, map: PdfExtraction): void {
   handle.destroy()
 }
 void checkViewer
+
+import type {ExtractedPage, ExtractOptions, InvalidPdfError, PdfAnnotationText, PdfLayoutCopies, PdfPageEvidence} from 'open-source-anchor/pdf'
+async function checkNewOptions(bytes: Uint8Array, loaded: PdfDocumentLike): Promise<void> {
+  const identity = {scope: 'demo', id: 'report', version: '2'}
+  const options: ExtractOptions = {evidence: 'strict', mergedRuns: true, annotationText: true}
+  const extraction: PdfExtraction = await extractPdfBytes(bytes, options)
+  await extractPdf(loaded, {evidence: 'report'})
+  // @ts-expect-error evidence is off, report or strict
+  await extractPdf(loaded, {evidence: 'on'})
+  // @ts-expect-error an option is left out, not undefined
+  await extractPdf(loaded, {mergedRuns: undefined})
+  // @ts-expect-error unknown options are refused
+  await extractPdf(loaded, {annotationTexts: true})
+  const page = extraction.pages[0]
+  if (page?.status === 'extracted') {
+    const read: ExtractedPage = page
+    const evidence: PdfPageEvidence | undefined = read.evidence
+    const notes: PdfAnnotationText[] | undefined = read.annotations
+    const offsets: number[] | undefined = read.inferredSpaces
+    // @ts-expect-error the author of a note is never returned
+    void notes?.[0]?.author
+    void [evidence?.imageArea.toFixed(2), evidence?.invisibleText, evidence?.drawnStamp, notes?.[0]?.rect?.[0], offsets?.[0]]
+  }
+  const review: PdfReview = relocatePdf(ref, extraction, identity, {layoutCopies: true})
+  const copies: PdfLayoutCopies | undefined = review.layoutCopies
+  // @ts-expect-error the count is on the review, never on a candidate
+  void review.candidates[0]?.layoutCopies
+  relocatePdfBatch([ref], extraction, identity, {layoutCopies: true})
+  const suggestion = relocatePdfReflow(ref, extraction, identity, {inferredSpaces: true}).suggestions[0]
+  const spaced: boolean | undefined = suggestion?.transforms.includes('inferred-space')
+  // @ts-expect-error the core knows nothing about painted spaces
+  relocateReflow(ref, doc, {inferredSpaces: true})
+  if (review.candidates[0]) {
+    // @ts-expect-error a confirmation has one key
+    confirmPdfRelocation(ref, extraction, identity, review.candidates[0], {humanSelected: true, includeSameRevision: true})
+  }
+  const state: ReviewState = computeReviewState({extraction, document: identity, quotes: [{id: 'q', ref}], layoutCopies: true, inferredSpaces: true})
+  const listed: PdfLayoutCopies | undefined = state.items[0]?.layoutCopies
+  void [copies?.count, copies?.truncated, spaced, listed]
+}
+void checkNewOptions
+function whyRefused(error: InvalidPdfError): 'ask for a password' | 'damaged' {
+  return error.code === 'passwordRequired' ? 'ask for a password' : 'damaged'
+}
+void whyRefused

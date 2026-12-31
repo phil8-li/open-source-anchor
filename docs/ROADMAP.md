@@ -13,11 +13,11 @@ consumer, [benchmarks](BENCHMARKS.md) and keyboard/mobile behavior. No version t
 
 ## Open work
 
-- Measure complex shaping, split ligatures and mixed-direction runs beyond the supported glyph cells.
+- Measure complex shaping, split ligatures, and mixed-direction runs beyond the glyph cells supported by default and `mergedRuns: true`.
 - Rotated Latin inside vertical lines.
-- Read the text of form fields and notes instead of only reporting that it was not read.
-- Extend reflow evaluation to additional layouts. Matches remain suggestions.
-- Detect text lost when PDF.js repairs a damaged page without a report.
+- Interactive anchoring and highlighting directly inside form fields and notes (beyond read-only `annotationText: true` extraction).
+- Extend reflow and real-engine evaluation to additional layouts and PDF producers (matches remain human-reviewed suggestions).
+- Detect silent content-stream cuts that land cleanly between complete `BT`/`ET` text blocks and other silent PDF.js repairs, plus plausible wrong `/ToUnicode` mappings outside Indic scripts.
 - Review with real screen readers, native Safari, and Firefox on macOS and Windows.
 
 Define persistence and identity policy in the consuming product, not in the core. OCR quality is a host concern.

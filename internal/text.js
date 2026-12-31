@@ -190,3 +190,33 @@ export function contextAround(chars, start, end, max) {
     suffixTruncated: to < chars.length,
   }
 }
+
+// ---- Text that cannot be what the page shows ----
+
+// Controls (TAB, LF and CR apart), U+FFFD and noncharacters. PDF.js returns them for a glyph whose character is not known.
+const UNREADABLE = /[\0-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd\p{Noncharacter_Code_Point}]/u
+// A private-use character alone is often a bullet or an icon. Inside a word it stands for a letter that nobody can know.
+const PRIVATE_IN_WORD = /[\ue000-\uf8ff][\ue000-\uf8ff\p{L}\p{N}]|[\p{L}\p{N}][\ue000-\uf8ff]/u
+// Vowel signs and viramas of the Indic scripts and Sinhala. In reading order each one follows a letter or a mark.
+const INDIC_SIGNS = '\u093a\u093b\u093e-\u094c\u094d-\u094f\u0955-\u0957\u0962\u0963' + // Devanagari
+  '\u09be-\u09c4\u09c7\u09c8\u09cb-\u09cd\u09d7\u09e2\u09e3' + // Bengali
+  '\u0a3e-\u0a42\u0a47\u0a48\u0a4b-\u0a4d' + // Gurmukhi
+  '\u0abe-\u0ac5\u0ac7-\u0ac9\u0acb-\u0acd\u0ae2\u0ae3' + // Gujarati
+  '\u0b3e-\u0b44\u0b47\u0b48\u0b4b-\u0b4d\u0b55-\u0b57\u0b62\u0b63' + // Oriya
+  '\u0bbe-\u0bc2\u0bc6-\u0bc8\u0bca-\u0bcd\u0bd7' + // Tamil
+  '\u0c3e-\u0c44\u0c46-\u0c48\u0c4a-\u0c4d\u0c55\u0c56\u0c62\u0c63' + // Telugu
+  '\u0cbe-\u0cc4\u0cc6-\u0cc8\u0cca-\u0ccd\u0cd5\u0cd6\u0ce2\u0ce3' + // Kannada
+  '\u0dca\u0dcf-\u0dd4\u0dd6\u0dd8-\u0ddf\u0df2\u0df3' // Sinhala
+const MALAYALAM_SIGNS = '\u0d3b\u0d3c\u0d3e-\u0d44\u0d46-\u0d48\u0d4a-\u0d4d\u0d57\u0d62\u0d63'
+// A dotted circle, a no-break space and the joiners carry a sign on purpose. Malayalam also writes endings onto numbers: 15-ാം.
+const STRAY_SIGN = new RegExp(`(?<![\\p{L}\\p{M}\\u25cc\\u00a0\\u200c\\u200d])(?:[${INDIC_SIGNS}]|(?<!\\p{Nd}[-\\u2010\\u2011]?)[${MALAYALAM_SIGNS}])`, 'u')
+
+/** A character that no reader can see: the text of this glyph or text item is not what the page shows. */
+export const isUnreadable = text => UNREADABLE.test(text) || (text.length > 1 && PRIVATE_IN_WORD.test(text))
+/** Indic text in drawing order, or with other characters in place of its letters. */
+export const hasStraySign = text => STRAY_SIGN.test(text)
+
+// The scripts that PDF.js turns around, character by character. (It treats U+FB1D to U+FB4F as left-to-right.)
+const RTL_LETTER = /(?=\p{L})[\u0590-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/u
+/** One glyph with two or more different right-to-left letters, such as lam-alef. PDF.js swaps them. */
+export const isSwappedLigature = text => text.length > 1 && new Set(Array.from(text).filter(c => RTL_LETTER.test(c))).size > 1

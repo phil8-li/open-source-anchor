@@ -15,7 +15,7 @@
       "https://github.com/phil8-li"
     ]
   },
-  "updatedDate": "2026-12-25",
+  "updatedDate": "2026-12-31",
   "title": "Open Source Anchor — Revision-Aware Text Citation, W3C Selector & PDF Highlight Library",
   "description": "Resolve page-local text citations across revised documents and PDFs in JavaScript without silent fuzzy retargeting. W3C Web Annotation selectors, glyph-accurate PDF highlights, partial-coverage checks, and OCR revalidation. MIT licensed.",
   "headline": "Verify citations across revised documents without silent retargeting",
@@ -78,11 +78,11 @@
   "limitations": [
     "Not a document store, OCR engine, fuzzy matcher, or automatic citation repairer. Host applications own document identity, storage, permissions, OCR recognition, and human consent.",
     "Only pdfjs-dist@6.5.438 is exercised; PDF.js byte extraction targets Node >=22.13 or >=24 while core and ./w3c require Node >=22.12.0.",
-    "uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is a distinct character sequence and is not counted.",
-    "A populated text layer does not guarantee a page contains no unrecognized image text, and PDF.js silently repairs some damaged PDFs without reporting dropped text.",
-    "Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; aligned runs support adjusted spacing and whole ligatures. Split ligatures are approximate, and scans without geometry have no overlay.",
+    "uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is another sequence unless you also inspect layoutCopies: true or relocatePdfReflow.",
+    "Under default mode, visual text inside raster images, invisible OCR layers, or drawn stamps leaves a page complete; evidence: 'strict' flags invisible Tr=3/7 text, drawn stamps, and raster images covering 25% or more of the visible page (imageArea >= 0.25). Even under evidence: 'strict', pages remain complete for text under an opaque black bar (without /Redact), white/opacity-0/clipped text, raster images under 25% of the page, handwritten vector /Ink annotations, silent cuts cleanly between complete BT/ET blocks, and plausible wrong Latin font mappings.",
+    "Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; mergedRuns: true aligns per text item across Chrome, Quartz, and cairo runs, while split ligatures remain approximate and scans without geometry have no overlay.",
     "Extraction fingerprints use a portable non-cryptographic digest to detect accidental extraction drift; they are neither file hashes nor cryptographic authentication.",
-    "Core entry points have no password option; password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.",
+    "Core entry points have no password option (extractPdfBytes sets error.code = 'passwordRequired'); password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.",
     "Native substring search has no formal worst-case complexity bound, and Windows is not covered in CI."
   ],
   "queries": [

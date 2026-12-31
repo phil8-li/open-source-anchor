@@ -113,7 +113,8 @@ opened at all, the saved geometry stays.
 | `wrongReview` | The saved record is about another document or another quotation. It is not changed. | `chooseAnotherFile` |
 | `ocrRejected` | `addOcr` got text that `applyOcrResults` refuses, for example for a page that was read. Nothing was stored. | `retry` |
 
-The core function `extractPdfBytes` reports every one of the file problems as `invalid PDF`. It has no password option on
+The core function `extractPdfBytes` reports every one of the file problems as `invalid PDF` and sets `error.code` to
+`'passwordRequired'` when PDF.js asked for a password, or `'invalidPdf'` otherwise. It has no password option on
 purpose: open the file with PDF.js and pass the document to `extractPdf`, as `openPdf` does.
 
 **Passwords.** The password is an argument of one call. `openPdf` passes it to PDF.js and destroys the task when it is
@@ -155,13 +156,38 @@ A highlight tool can store the highlighted words as the comment. Such a page is 
 
 The same mark is set when PDF.js cannot give the drawing operators or the annotations, because then nobody checked for lost text.
 
+## Opt-in extraction and review options
+
+Default extraction keeps `extractionId` stable on clean files while marking garbled/unmapped glyphs, unbalanced `BT`/`ET`
+text blocks, hidden Optional Content layers, XFA-only forms, and visible `/Redact` annotations as `incompleteText: true`.
+Hosts that want stricter visual evidence, layout-aware review, or per-item glyph alignment can enable five opt-in flags:
+
+- `evidence: 'report' | 'strict'` on `extractPdfBytes` / `extractPdf`: `'report'` attaches `page.evidence`
+  (`{invisibleText, imageArea, drawnStamp}`) without changing coverage or `extractionId`. `'strict'` also marks the page
+  `incompleteText: true` when invisible OCR text (`Tr=3` or `7`), a drawn-appearance stamp, or raster images covering at
+  least 25% of the visible page are present.
+- `mergedRuns: true` on `extractPdfBytes` / `extractPdf`: evaluates glyph advance alignment per text item instead of
+  declining the whole page when one line merges or splits operators. Items whose glyphs align within 0.5 pt get
+  `geometryPrecision: 'glyph'`.
+- `annotationText: true` on `extractPdfBytes` / `extractPdf`: attaches `page.annotations` (`[{kind, text, rect?}]`) for
+  visible form fields, selected checkboxes/radios, and markup comments separately from `page.text` (never copying author
+  names, field names, or password values) while keeping `incompleteText: true`.
+- `layoutCopies: true` on `relocatePdf` / `relocatePdfBatch` / `computeReviewState`: adds `layoutCopies: {count, truncated}`
+  counting all copies that match under reflow rules, including copies wrapped across lines.
+- `inferredSpaces: true` on `relocatePdfReflow` / `computeReviewState`: allows spaces in `page.inferredSpaces` (spaces PDF.js
+  synthesized from visual gaps such as wide letter-spacing) to collapse as transform `'inferred-space'`. Painted spaces stay
+  intact and two numbers are never joined.
+
 ## How exact a highlight is
 
 `describeHighlight` returns `position` and `inkMeasured: false`. The rectangle comes from the font's advance widths, not
 from painted pixels.
 
-- `advanceWidths`: every character width is known.
-- `approximate`: a width is unknown, the text came from OCR line boxes, or the page uses a font that is not embedded.
+- `advanceWidths`: every character width is known (`geometryPrecision: 'glyph'`).
+- `approximate`: a width is unknown (`geometryPrecision: 'uniform-fallback'`), the text came from OCR line boxes, or the
+  page uses a font that is not embedded. Seeing `precisionReason: 'unmatched-text'` on a fallback box means per-glyph font
+  metrics could not be safely paired with the drawing operators so the rectangle used uniform character widths — **not** that
+  the text match failed. Your code-point offsets remain exact, and `{mergedRuns: true}` aligns most real-engine runs.
   The page draws a dashed outline and says so in words. A state loaded from another tab is approximate too, until this
   tab opens the file and knows its fonts.
 
@@ -169,18 +195,26 @@ See the [measured distance to the ink](BENCHMARKS.md#highlight-and-painted-ink).
 
 ## Limits
 
-- The library compares exact characters. A copy that breaks to a new line is another sequence, because PDF.js returns the
-  line end as `\n`. It is not listed and not counted, so `uniquenessProven` can be true while a reader sees the sentence
-  twice. The same holds for a copy with another space, hyphen or accent.
-- A page with a text layer can also contain a picture of text. PDF.js cannot see it, so the page still counts as read.
-- An embedded font can lack the table that maps its glyphs to characters. PDF.js then returns other characters and reports
-  nothing. A copy in such a font is not found, and the page still counts as read.
+- **Exact Unicode matching (`-` vs `−`):** the library compares exact Unicode code points with no character folding. A
+  typographic minus sign `−` (U+2212) does not match an ASCII hyphen-minus `-` (U+002D), curly quotes do not match straight
+  quotes, and NFC does not match NFD. Only the reflow review reads a ligature or an Arabic presentation form (such as U+FEFB,
+  lam-alef) as its letters, with the transform `'ligature'`.
+- **Line-wrapped copies:** in default mode, `uniquenessProven` checks exact character sequences in extracted page text; a
+  copy that breaks to a new line is another sequence (`\n`) and is not counted unless you pass `layoutCopies: true` to
+  `relocatePdf` or inspect `relocatePdfReflow`.
+- **Text inside images and remaining visibility blind spots:** a page with a text layer can also contain a raster image of text, an invisible OCR layer, or a drawn-appearance stamp. Default mode leaves such pages `complete` for backward compatibility; pass `evidence: 'strict'` (or `'report'`) to flag invisible `Tr=3/7` text, drawn stamps, and raster images covering **25% or more of the visible page (`imageArea >= 0.25`)**. Even with `evidence: 'strict'` enabled, a page still reports `complete` for text painted under an opaque black bar (a false redaction without a `/Redact` annotation), white-on-white / opacity-0 / clipped-away text, raster images covering less than 25% of the visible page (`imageArea < 0.25`), and handwritten vector `/Ink` annotations.
+- **Plausible wrong characters outside Indic scripts:** garbled control characters, `U+FFFD`, noncharacters, in-word PUA
+  code points, misplaced Indic vowel signs/viramas, and swapped Arabic/Hebrew multi-letter glyphs are flagged by default. A
+  broken `/ToUnicode` table that happens to map glyphs onto plausible ordinary Latin letters with no control or replacement
+  characters cannot be distinguished from real text without visual inspection or OCR.
+- **Silent content-stream cuts:** unbalanced `BT`/`ET` text blocks catch most mid-stream truncations, but a cut that lands
+  cleanly between two complete `BT ... ET` blocks leaves no syntactic trace (about 3 of 74 cut positions in synthetic tests).
 - After a rejection the page offers only “Review again”. An unread page can be read after a match is confirmed, or by the
   host with `addOcr`, not directly from the rejected state.
 - PDF.js repairs some damage without a report. Text lost in such a repair is not detected. One known case: PDF.js skips a
   form with an invalid entry, for example `/OC`, so text inside that form in a font that cannot be read is not reported.
-- PDF.js leaves out an annotation that it cannot read, without a report. It also does not give the text that a redaction mark
-  puts over the page, so neither is reported.
+- PDF.js leaves out an annotation that it cannot read, without a report. Visible `/Redact` annotations now mark the page
+  `incompleteText: true`, though PDF.js still omits the replacement overlay text from page text.
 - PDF.js does not read text inside a tiling pattern. It counts as part of the picture.
 - The example handles one quotation for each document and shows at most 10 matches; `moreCandidates` says when there are more.
 - Native Safari and screen readers were not tested, and Firefox only on Linux. See [verification](TESTING.md#browser-checks).

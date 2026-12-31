@@ -1,0 +1,1154 @@
+{
+  "schemaVersion": 2,
+  "corpusName": "open-source-anchor real-files corpus (30 PDFs made with real PDF engines)",
+  "generatedAt": "2026-12-31T13:41:33.955Z",
+  "fileCount": 30,
+  "totalBytes": 1127283,
+  "offlinePolicyNote": "All 30 PDFs were made locally offline with real PDF engines (Google Chrome Skia/PDF, rsvg-convert Pango+HarfBuzz+cairo, Apple AppKit RTF NSTextTable+Quartz, Apple CoreGraphics/CoreText/PDFKit, Apple sips ImageIO/Quartz) using 100% synthetic MIT text, device color spaces (zero Apple/HP ICC profiles), UTC timestamps, and verified SIL OFL-1.1 fonts (plus one non-embedded standard-14 Helvetica reference in RF-30). No file is mislabeled as Microsoft Word, Excel, LibreOffice, pdfTeX, or Adobe Acrobat.",
+  "files": [
+    {
+      "id": "RF-01",
+      "filename": "RF-01.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "revision-pair-reflow",
+      "pairWith": "RF-02",
+      "targetQuote": "North jetty lantern oil held steady at 140 liters.",
+      "whatItTests": "Fresh-reader v1: 2-page 6x8in Chrome PDF with Quotes A (single-line), B (reflows in v2), C (duplicated in v2), D (number changes in v2), E (same-revision check), F (wrapped duplicate W13).",
+      "expectedBehavior": "All pages extracted completely (coverage: complete); exact anchor/resolve/same-revision relocation succeed.",
+      "testScenario": {
+        "quotes": [
+          {
+            "label": "A-single-line",
+            "text": "North jetty lantern oil held steady at 140 liters.",
+            "v1Copies": 1,
+            "v2Copies": 1,
+            "expectedV2Exact": "candidate"
+          },
+          {
+            "label": "B-rewrapped",
+            "text": "The reading room committee approved the autumn timber repair schedule after reviewing the pier survey.",
+            "v1Copies": 1,
+            "v2Copies": 1,
+            "expectedV2Exact": "missing",
+            "expectedV2Reflow": "suggested"
+          },
+          {
+            "label": "C-duplicated",
+            "text": "Winter hours begin on November 2.",
+            "v1Copies": 1,
+            "v2Copies": 2,
+            "expectedV2Exact": "ambiguous"
+          },
+          {
+            "label": "D-number-changed",
+            "text": "The workshop budget is 4,500.",
+            "v1Copies": 1,
+            "v2Copies": 0,
+            "expectedV2Exact": "missing",
+            "expectedV2Reflow": "none"
+          },
+          {
+            "label": "E-same-revision",
+            "text": "Dry dock moorings remain open until dusk.",
+            "v1Copies": 1,
+            "v2Copies": 0,
+            "expectedSameRev": "candidate"
+          },
+          {
+            "label": "F-wrapped-duplicate-W13",
+            "text": "Upper mezzanine humidity held steady at forty percent.",
+            "v1Copies": 1,
+            "v2Copies": 2,
+            "expectedV2Exact": "candidate"
+          }
+        ],
+        "pageComplete": [
+          true,
+          true
+        ]
+      },
+      "bytes": 71512,
+      "sha256": "a1d1da05e46e60aaa10cc5d1a4c3a35744659a492372a9304bd5dfb2f0492467",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 2,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-02",
+      "filename": "RF-02.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "revision-pair-reflow",
+      "pairWith": "RF-01",
+      "targetQuote": "North jetty lantern oil held steady at 140 liters.",
+      "whatItTests": "Fresh-reader v2: cover page added, narrower 5.5x8in 16px layout; Quote A moves to page 2, Quote B rewraps (W12), Quote C repeats twice (ambiguous), Quote D changes 4,500 -> 4,900, Quote F appears once single-line and once wrapped (W13).",
+      "expectedBehavior": "coverage: complete; exact relocation finds A (candidate), C (ambiguous), misses B (reflow recovers 1 suggestion), misses D in both exact and reflow, and with layoutCopies detects 2 copies of F.",
+      "testScenario": {
+        "pageComplete": [
+          true,
+          true,
+          true
+        ]
+      },
+      "bytes": 75666,
+      "sha256": "f06a78b9d407ec736bf4699fc27cd90c697aa546f794be52f7a2617f218d600c",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 3,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-03",
+      "filename": "RF-03.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "layout-columns-table",
+      "pairWith": "RF-04",
+      "targetQuote": "Each iron counterweight weighs exactly 10 kg and hangs from a galvanized shackle rated for heavy surf.",
+      "whatItTests": "CSS 2-column layout, HTML table, bottom footnote, @page running headers/footers, hyphens:auto, soft hyphens (&shy;), 10&nbsp;kg, curly quotes.",
+      "expectedBehavior": "coverage: complete; column reading order preserved; soft-hyphenated words reflow into RF-04.",
+      "testScenario": {
+        "quotes": [
+          {
+            "label": "nbsp-clause",
+            "text": "Each iron counterweight weighs exactly 10 kg and hangs from a galvanized shackle rated for heavy surf.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "curly-quote",
+            "text": "“All eastern channel lanterns must pass photometric calibration before fog season begins.”",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "cross-page-para",
+            "text": "Extraordinary maintenance on the outer breakwater involves counterbalanced winches, underwater acoustic beacons, and thermographic lamp housings that resist salt spray throughout December storms.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 128748,
+      "sha256": "cc5a16b956d3feff439bfe4381e3ef79f371c3ccb4d1f16a3fc2d08b6b2a9bc8",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText",
+        "DAAAAA+STIXTwoText",
+        "EAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-04",
+      "filename": "RF-04.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "layout-columns-table",
+      "pairWith": "RF-03",
+      "targetQuote": "All eastern channel lanterns must pass photometric calibration before fog season begins.",
+      "whatItTests": "Single-column v2 of RF-03 with running headers/footers and footnote; paragraph crosses page boundary over running header/footer.",
+      "expectedBehavior": "coverage: complete; relocatePdfReflow bridges line-break, page-break, hyphen-join, and skipped-header-footer without false joins.",
+      "testScenario": {
+        "pageComplete": [
+          true,
+          true
+        ]
+      },
+      "bytes": 132297,
+      "sha256": "a9b19e65429137acf1d49d08be037ceedd8db9c58600941f995a2073cf28f6d6",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 2,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText",
+        "DAAAAA+STIXTwoText",
+        "EAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-05",
+      "filename": "RF-05.pdf",
+      "source": "Generated locally by Apple AppKit RTF (2D NSTextTable) + NSLayoutManager + Quartz PDFContext (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple AppKit RTF (NSTextTable) + Quartz PDFContext",
+      "category": "office-rtf-table-ligatures",
+      "pairWith": "RF-06",
+      "targetQuote": "An efficient office workflow keeps offline ledgers synchronized across different wharf stations without baffle valve delays.",
+      "whatItTests": "AppKit RTF-to-Quartz pipeline v1: heading, true 2D 3-column 4-row NSTextTable, Latin fi/fl/ffi ligatures (W15) via NSLayoutManager.",
+      "expectedBehavior": "coverage: complete; 3 columns align horizontally per row; ligature words reflow cleanly into RF-06.",
+      "testScenario": {
+        "quotes": [
+          {
+            "label": "ligature-sentence",
+            "text": "An efficient office workflow keeps offline ledgers synchronized across different wharf stations without baffle valve delays.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "changed-table-row",
+            "text": "Lantern Wicks",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "changed-table-val",
+            "text": "320",
+            "v1Copies": 1,
+            "v2Copies": 0
+          }
+        ],
+        "expect2DTable": true,
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 11878,
+      "sha256": "d60832d1f39f957a13d66f8b8e9d8063d152ad76b60c0c3e0e78369684308d5c",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple AppKit RTF + NSLayoutManager",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-06",
+      "filename": "RF-06.pdf",
+      "source": "Generated locally by Apple AppKit RTF (2D NSTextTable) + NSLayoutManager + Quartz PDFContext (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple AppKit RTF (NSTextTable) + Quartz PDFContext",
+      "category": "office-rtf-table-ligatures",
+      "pairWith": "RF-05",
+      "targetQuote": "Confirmed official inventory before autumn squall inspections.",
+      "whatItTests": "AppKit RTF-to-Quartz pipeline v2: narrower page, true 2D 3-column table with 1 row added and Lantern Wicks count changed 320 -> 385.",
+      "expectedBehavior": "coverage: complete; unchanged ligature sentence reflows; changed value 320 produces no match.",
+      "testScenario": {
+        "expect2DTable": true,
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 12348,
+      "sha256": "0465900729fdac9e230480f9efc23f065fd146be43c75a8032e9f2152827b79b",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple AppKit RTF + NSLayoutManager",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-07",
+      "filename": "RF-07.pdf",
+      "source": "Generated locally by Apple PDFKit (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit (AcroForm)",
+      "category": "acroform-pair",
+      "pairWith": "RF-08",
+      "targetQuote": "Inspection log cleared for seasonal mooring.",
+      "whatItTests": "Empty AcroForm v1: empty text field, unselected choice menu, unchecked checkbox, unselected radio buttons.",
+      "expectedBehavior": "coverage: complete (empty widgets show no text); uniquenessProven: true for body sentence.",
+      "testScenario": {
+        "quotes": [
+          {
+            "label": "body-sentence",
+            "text": "Inspection log cleared for seasonal mooring.",
+            "v1Copies": 1,
+            "v2Copies": 2
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 11094,
+      "sha256": "92134a1d9da001803ce9b82a9953957de00c40215b653014415e6873149621cc",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-08",
+      "filename": "RF-08.pdf",
+      "source": "Generated locally by Apple PDFKit (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit (AcroForm)",
+      "category": "acroform-pair",
+      "pairWith": "RF-07",
+      "targetQuote": "Inspection log cleared for seasonal mooring.",
+      "whatItTests": "Filled AcroForm v2: text field repeats body sentence, choice selected, checkbox and radio checked.",
+      "expectedBehavior": "incompleteText: true, coverage: partial, uniquenessProven: false; decision from RF-07 reopens.",
+      "testScenario": {
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 20803,
+      "sha256": "26e97e11431046f0449aadeee0c987759a10ad3404be5b475cf9c25ef28c2750",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText",
+        "AAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-09",
+      "filename": "RF-09.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; static Roboto OFL-1.1 TTF)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded static Roboto font subset)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Google Chrome Headless (Skia/PDF, static Roboto TTF)",
+      "category": "cross-program-pair",
+      "pairWith": "RF-10",
+      "targetQuote": "Footbridge planking across Cedar Creek supports pack loads up to 250 kilograms.",
+      "whatItTests": "Cross-program pair v1 (Chrome Skia/PDF with static Roboto TTF, zero Type 3 fonts): identical source prose to narrower Apple Quartz RF-10.",
+      "expectedBehavior": "coverage: complete; measures Chrome static-font glyph alignment vs Type 3; exact relocation to narrower RF-10 misses rewrapped lines and relocatePdfReflow recovers every quote.",
+      "testScenario": {
+        "expectStaticChromeFont": true,
+        "quotes": [
+          {
+            "label": "footbridge",
+            "text": "Footbridge planking across Cedar Creek supports pack loads up to 250 kilograms.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "shelters",
+            "text": "Emergency rain shelters at Mile Two and Mile Four stock dry cedar kindling, wool blankets, and printed compass bearings for hikers caught in coastal fog.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          },
+          {
+            "label": "campfires",
+            "text": "No campfires are permitted along the upper heath between May and October.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 20132,
+      "sha256": "70e74437e2829cf3224ade058d7ea8e6f158ea7bc747c3be9b2ec912b2c6b90a",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+Roboto-Bold",
+        "BAAAAA+Roboto-Regular"
+      ]
+    },
+    {
+      "id": "RF-10",
+      "filename": "RF-10.pdf",
+      "source": "Generated locally by Apple AppKit NSLayoutManager + Quartz PDFContext (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple AppKit + Quartz PDFContext",
+      "category": "cross-program-pair",
+      "pairWith": "RF-09",
+      "targetQuote": "No campfires are permitted along the upper heath between May and October.",
+      "whatItTests": "Cross-program pair v2 (Apple Quartz, narrower 276pt column width vs 403pt in RF-09): identical prose to Chrome RF-09 rendered with genuinely different line breaks.",
+      "expectedBehavior": "coverage: complete; line breaks rewrap from RF-09 so exact misses and relocatePdfReflow recovers all quotations across engines.",
+      "testScenario": {
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 10406,
+      "sha256": "18abd25b844961140c3fccc3be0cd32644739a7ef2b8281f76bdd40a7f6a2d65",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple AppKit NSLayoutManager",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-11",
+      "filename": "RF-11.pdf",
+      "source": "Generated locally by Apple CoreGraphics Quartz PDFContext (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple CoreGraphics Quartz PDFContext",
+      "category": "scan-transition-pair",
+      "pairWith": "RF-12",
+      "targetQuote": "Secondary pump pressure measured 62 kPa at noon.",
+      "whatItTests": "Scan-transition pair v1: 2 crisp text pages; target quote on page 2.",
+      "expectedBehavior": "coverage: complete; resolvePdf returns verified on page 2.",
+      "testScenario": {
+        "quotes": [
+          {
+            "label": "pump-pressure",
+            "text": "Secondary pump pressure measured 62 kPa at noon.",
+            "v1Copies": 1,
+            "v2Copies": 1
+          }
+        ],
+        "pageComplete": [
+          true,
+          true
+        ]
+      },
+      "bytes": 7975,
+      "sha256": "425000b4e146e9697923d2b54ab324695082909369fc0c9ebe24a07c83fd3312",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple CoreGraphics Quartz",
+      "pdfVersion": "1.3",
+      "pages": 2,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-12",
+      "filename": "RF-12.pdf",
+      "source": "Generated locally by Apple CoreGraphics Quartz PDFContext (synthetic MIT text + 150-dpi DeviceGray JPEG scan)",
+      "license": "MIT (text + synthetic scan) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple CoreGraphics Quartz PDFContext",
+      "category": "scan-transition-pair",
+      "pairWith": "RF-11",
+      "targetQuote": "Primary intake valves checked at 08:00 under slack tide.",
+      "whatItTests": "Scan-transition pair v2: page 1 text intact, page 2 replaced by 150-dpi DeviceGray JPEG raster image with no text layer.",
+      "expectedBehavior": "needsExtraction: [2], coverage: partial; relocating RF-11 page-2 quote must return needsExtraction, never missing.",
+      "testScenario": {
+        "pageComplete": [
+          true,
+          false
+        ]
+      },
+      "bytes": 46795,
+      "sha256": "11dfd549757f48373057b3e8a7edfb1474401421ef24769c9fe9628513072a76",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple CoreGraphics Quartz",
+      "pdfVersion": "1.3",
+      "pages": 2,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-13",
+      "filename": "RF-13.pdf",
+      "source": "Generated locally by Apple CoreGraphics Quartz PDFContext (synthetic MIT scan + invisible Tr=3 text layer)",
+      "license": "MIT (text + synthetic scan) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple CoreGraphics Quartz PDFContext",
+      "category": "invisible-ocr-layer",
+      "targetQuote": "Budget total is 4500.",
+      "whatItTests": "W7 invisible OCR layer trap: 150-dpi raster image visually shows \"Budget total is 4500.\" while invisible Tr=3 OCR layer contains \"Budget total is 9500.\".",
+      "expectedBehavior": "Default (v0.5.0): returns coverage: complete and misses visual \"4500\" while falsely proving \"9500\" unique (Class B W7). Strict mode (evidence: \"strict\"): marks partial.",
+      "testScenario": {
+        "visualQuote": "Budget total is 4500.",
+        "hiddenLayerQuote": "Budget total is 9500.",
+        "typedQuotes": [
+          {
+            "label": "visual-4500",
+            "text": "Budget total is 4500.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 30679,
+      "sha256": "c6e94723e5fd5f38226089cf4341da3b93ff8146a78b1394fe3280121376f3e6",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple CoreGraphics Quartz",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-14",
+      "filename": "RF-14.pdf",
+      "source": "Generated locally by Apple CoreGraphics Quartz PDFContext (synthetic MIT text header + large 150-dpi DeviceGray JPEG image)",
+      "license": "MIT (text + synthetic image) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple CoreGraphics Quartz PDFContext",
+      "category": "hybrid-text-image",
+      "targetQuote": "Reserve fund: 12,800.",
+      "whatItTests": "W8 hybrid text+image trap: 1-line text header plus large raster image (~61% page area) visually repeating header and showing \"Reserve fund: 12,800.\".",
+      "expectedBehavior": "Default (v0.5.0): coverage: complete while visual \"Reserve fund: 12,800.\" is missing and header appears unique (Class B W8). Strict mode (evidence: \"strict\"): marks partial.",
+      "testScenario": {
+        "visualCopies": 2,
+        "imageOnlyQuote": "Reserve fund: 12,800.",
+        "typedQuotes": [
+          {
+            "label": "header",
+            "text": "Harbour tally sheet — Q3",
+            "visible": true,
+            "visualCopies": 2
+          },
+          {
+            "label": "image-only",
+            "text": "Reserve fund: 12,800.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 43255,
+      "sha256": "2b1a0e4e402024d349d3fa61b3801e930a932b96823c898dc8051a483b5896c3",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple CoreGraphics Quartz",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-15",
+      "filename": "RF-15.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; Noto Sans Kannada + STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (Noto Sans Kannada, STIX Two Text)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "indic-shaping-garbled",
+      "targetQuote": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+      "whatItTests": "W1 real Chrome Indic shaping defect: Noto Sans Kannada text emits U+0000 control characters in PDF.js text extraction.",
+      "expectedBehavior": "Baseline v0.5.0: garbled U+0000 text yet coverage: complete and visual Kannada quote missing (Class A W1). Target: incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualText": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ ದಾಖಲೆ ಪರೀಕ್ಷೆ",
+        "typedQuotes": [
+          {
+            "label": "kannada",
+            "text": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+            "visible": true
+          },
+          {
+            "label": "latin",
+            "text": "Harbour archive verified.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 31275,
+      "sha256": "50fee6b2ef367ed8a75763c0e3c8be4f0254d943f5d1b8d228f0084fbe66db79",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+NotoSansKannada-Regular",
+        "BAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-16",
+      "filename": "RF-16.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; Noto Nastaliq Urdu + STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (Noto Nastaliq Urdu, STIX Two Text)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "arabic-urdu-bidi",
+      "targetQuote": "الميزانية السنوية",
+      "whatItTests": "W1 real Chrome Nastaliq Urdu / Arabic RTL shaping: emits U+0000 control characters across Arabic/Urdu words plus mixed ASCII/Arabic-Indic numerals (4500 and ٤٥٠٠).",
+      "expectedBehavior": "Baseline v0.5.0: garbled U+0000 text yet coverage: complete and visual Arabic quote missing (Class A W1). Target: incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualText": "الميزانية السنوية",
+        "typedQuotes": [
+          {
+            "label": "arabic",
+            "text": "الميزانية السنوية",
+            "visible": true
+          },
+          {
+            "label": "bidi-latin",
+            "text": "Bidi check: 4500 and ٤٥٠٠ recorded in ledger.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 30409,
+      "sha256": "44852fce17fad7eb7dea6bb613d4a094e021945bbacbdab4c29c74e8d746a22f",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+NotoNastaliqUrdu",
+        "CAAAAA+NotoNastaliqUrdu",
+        "BAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-17",
+      "filename": "RF-17.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; OSA Fixture SC OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (OSA Fixture SC subset of Noto Sans SC)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "vertical-cjk",
+      "targetQuote": "¥4500，PDF 2026",
+      "whatItTests": "Chrome CSS writing-mode: vertical-rl Chinese with rotated Latin (\"¥4500，PDF 2026\") using verified OFL-1.1 OSA Fixture SC font; PDF.js inserts inferred spaces (\"： ¥4500， PDF 2026\") not present on the page (P0-5).",
+      "expectedBehavior": "coverage: complete; exact lookup for typed \"¥4500，PDF 2026\" misses due to inferred spaces (finding in default mode); strict mode with inferredSpaces: true recovers it as a reflow suggestion.",
+      "testScenario": {
+        "typedQuotes": [
+          {
+            "label": "rotated-latin-inferred-space",
+            "text": "¥4500，PDF 2026",
+            "visible": true,
+            "inferredSpaceCase": true
+          },
+          {
+            "label": "vertical-cjk",
+            "text": "竖排方向样本试验记录，第一页。",
+            "visible": true,
+            "cjkVertical": true
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 11865,
+      "sha256": "ec95bedb80cd9f00e068b0f1d1a7e22c8168c14aa19297fe66533dac577c436e",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+OSAFixtureSC"
+      ]
+    },
+    {
+      "id": "RF-18",
+      "filename": "RF-18.pdf",
+      "source": "Generated locally by Apple CoreText + Quartz PDFContext (synthetic MIT text; STIX Two Text, OSA Fixture SC, Noto Sans Kannada OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text, OSA Fixture SC, Noto Sans Kannada)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Apple CoreText + Quartz PDFContext",
+      "category": "mixed-script-vertical-indic",
+      "targetQuote": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+      "whatItTests": "Quartz mixed page: horizontal Latin, CoreText vertical CJK column, and Kannada line (Quartz maps missing Kannada ToUnicode to ASCII punctuation signs like #, %, ( beside Indic vowel signs — W1/W6).",
+      "expectedBehavior": "Baseline v0.5.0: Kannada garbled as ASCII signs + misordered Indic vowel signs with zero control chars yet coverage: complete (Class A). Target: incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualText": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+        "expectedCjk": "竖排方向样本试验记录，第一页。",
+        "typedQuotes": [
+          {
+            "label": "kannada",
+            "text": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+            "visible": true
+          },
+          {
+            "label": "latin",
+            "text": "Horizontal baseline reference line for mixed script audit.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 20935,
+      "sha256": "39e6e396acbb244c9c46a117a92fda640f828731e2833d76641ee64d24b174ec",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": "Apple CoreText Quartz",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAD+OSAFixtureSC",
+        "AAAAAE+NotoSansKannada-Regular",
+        "AAAAAF+NotoSansKannada-Regular"
+      ]
+    },
+    {
+      "id": "RF-19",
+      "filename": "RF-19.pdf",
+      "source": "Generated locally by rsvg-convert 2.62.3 (Pango + HarfBuzz + cairo; STIX Two Text, Noto Sans Kannada, Noto Nastaliq Urdu OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text, Noto Sans Kannada, Noto Nastaliq Urdu)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "rsvg-convert (Pango + HarfBuzz + cairo)",
+      "category": "pango-harfbuzz-cairo",
+      "targetQuote": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+      "whatItTests": "Real Pango + HarfBuzz + Cairo PDF: Latin ligatures, Kannada (emits U+FFFD — W1), and full in-bounds RTL Urdu/Arabic including lam-alef words \"السلام\" and \"الميزانية\" (emits U+FFFD in Noto Nastaliq Urdu).",
+      "expectedBehavior": "Baseline v0.5.0: Cairo emits U+FFFD in Kannada and Nastaliq Urdu yet coverage: complete and visual quotes missing (Class A W1). Target: incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualText": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+        "expectedArabic": "السلام",
+        "typedQuotes": [
+          {
+            "label": "kannada",
+            "text": "ಕನ್ನಡ ವಿಶ್ವವಿದ್ಯಾಲಯ",
+            "visible": true
+          },
+          {
+            "label": "arabic-lam-alef",
+            "text": "السلام",
+            "visible": true
+          },
+          {
+            "label": "latin",
+            "text": "Clean Latin reference line: Harbour archive verified.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 34410,
+      "sha256": "df32ea76d1a7c7a34cc7e636a4333f0ab9540764d7811aeea380037db0c685b8",
+      "pdfProducer": "cairo 1.18.6 (https://cairographics.org)",
+      "pdfCreator": null,
+      "pdfVersion": "1.7",
+      "pages": 1,
+      "baseFonts": [
+        "ONLONQ+STIXTwoText",
+        "VAOIDL+STIXTwoText",
+        "GPUPTJ+NotoSansKannada-Regular",
+        "MBEYYZ+NotoSansKannada-Regular",
+        "CGHCQX+NotoNastaliqUrdu",
+        "ZIOUNV+NotoNastaliqUrdu",
+        "ZHKANQ+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-20",
+      "filename": "RF-20.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (embedded STIX Two Text font subset)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF)",
+      "category": "typography-spacing-ligatures",
+      "targetQuote": "SPACED HEADING",
+      "whatItTests": "W14 / P0-5 letter-spaced heading (\"SPACED HEADING\" extracted as \"S P A C E D H E A D I N G\"), small caps, justified text, discretionary ligatures.",
+      "expectedBehavior": "coverage: complete; typed \"SPACED HEADING\" misses in exact and default reflow (finding in default mode); strict mode with inferredSpaces: true recovers it as a reflow suggestion.",
+      "testScenario": {
+        "visualHeading": "SPACED HEADING",
+        "typedQuotes": [
+          {
+            "label": "letter-spaced-heading",
+            "text": "SPACED HEADING",
+            "visible": true,
+            "inferredSpaceCase": true
+          },
+          {
+            "label": "small-caps",
+            "text": "Harbour Archival Small Caps Notice",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 54641,
+      "sha256": "b687a9855cd9123f36a46945b126be494ad5ff86183179d055ff752ed7d25bdb",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-21",
+      "filename": "RF-21.pdf",
+      "source": "Generated locally by Apple PDFKit (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit (Annotations)",
+      "category": "annotations-review",
+      "targetQuote": "Highlight without comment text leaves this page completely read.",
+      "whatItTests": "PDFKit annotations (userName=\"Synthetic Corpus\"): Page 1 has Sticky Note, FreeText, Highlight+Comment+Popup, and Hidden note; Page 2 has plain Highlight with no comment.",
+      "expectedBehavior": "Page 1 must be incompleteText: true (uncertainPages: [1]), Page 2 must remain completely read (not in uncertainPages).",
+      "testScenario": {
+        "pageComplete": [
+          false,
+          true
+        ]
+      },
+      "bytes": 28169,
+      "sha256": "c9c4af01d9b651f33cca042e1efa869813eb0c2523cdd08080c69db484254f33",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 2,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-22",
+      "filename": "RF-22.pdf",
+      "source": "Generated locally by Apple PDFKit (synthetic MIT text + custom DeviceRGB vector Stamp appearance)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit (Drawn Stamp)",
+      "category": "annotations-stamp",
+      "targetQuote": "OK",
+      "whatItTests": "W11 drawn-appearance Stamp annotation (vector paths drawing \"OK\" + checkmark with no text operators and no /Contents).",
+      "expectedBehavior": "Visual truth: pageComplete is false (stamp shows \"OK\"). Default mode stays complete (locked by layout.test.js), so \"OK\" is missing+complete; strict mode (evidence: \"strict\") flags drawnStamp and marks partial.",
+      "testScenario": {
+        "defaultLockedComplete": true,
+        "typedQuotes": [
+          {
+            "label": "drawn-stamp-text",
+            "text": "OK",
+            "visible": true
+          },
+          {
+            "label": "body-sentence",
+            "text": "Slipway tariff schedule approved for autumn.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 9851,
+      "sha256": "e03bd506e57b9fe42e71ecb4b8079be351cee5c0d966ea55f63b0be5c1fc377d",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText",
+        "AAAAAC+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-23",
+      "filename": "RF-23.pdf",
+      "source": "Generated locally by Apple PDFKit + CoreGraphics (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit / CoreGraphics (Rotation & CropBox)",
+      "category": "geometry-rotation-crop",
+      "targetQuote": "Anchor line visible inside crop frame.",
+      "whatItTests": "Four pages rotated 0, 90, 180, 270 degrees with off-centre CropBox [60,80,460,620], visible line, clipped edge line (visibility: \"partial\"), and margin line outside CropBox (dropped by PDF.js CropBox filtering).",
+      "expectedBehavior": "coverage: complete; identical pdf boxes across all 4 rotations; highlight() reports visibility=\"visible\" on interior line and \"partial\" on overhanging edge line; outside-CropBox line is omitted by PDF.js.",
+      "testScenario": {
+        "visibleQuote": "Anchor line visible inside crop frame.",
+        "partialQuote": "Edge line straddling the right crop border cleanly.",
+        "croppedOutQuote": "Hidden margin line outside crop box.",
+        "pageComplete": [
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "bytes": 8939,
+      "sha256": "7ce67ee5fab8fc5e41b9553db0192c23bc6c57682be826a51f3187beb47a97d3",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 4,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-24",
+      "filename": "RF-24.pdf",
+      "source": "Generated locally by Apple PDFKit with user password \"reader\" (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple PDFKit (Encrypted PDF)",
+      "category": "encrypted-pdf",
+      "targetQuote": "Authorized lighthouse keeper schedule for December.",
+      "whatItTests": "User-password encrypted PDF (\"reader\"): extractPdfBytes must reject cleanly with \"invalid PDF\" (no password leak); direct PDF.js open with password + extractPdf succeeds.",
+      "expectedBehavior": "extractPdfBytes rejects \"invalid PDF\" (target P1-2 adds error.code=\"passwordRequired\"); PDF.js with password \"reader\" -> extractPdf yields coverage: complete.",
+      "testScenario": {
+        "password": "reader",
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 5789,
+      "sha256": "29a0ca45f7514ac7457c5b5ab7dea80de8e21d7d5403b3ac715c8788b0ed4b51",
+      "pdfProducer": null,
+      "pdfCreator": "Apple PDFKit",
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAB+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-25",
+      "filename": "RF-25.pdf",
+      "source": "Generated locally by eval/real-files/generators/build-chrome-pdfs.mjs (synthetic MIT text; pure static Roboto OFL-1.1 TTF)",
+      "license": "MIT (text) + SIL OFL-1.1 (static Roboto)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "Google Chrome Headless (Skia/PDF, static Roboto TTF)",
+      "category": "pua-bullets",
+      "targetQuote": "Emergency flare locker sealed and logged at desk.",
+      "whatItTests": "Clean bulleted list using isolated Private Use Area bullet glyphs (U+EE01 from static Roboto, zero Type 3 fonts) plus fi/fl ligatures (\"prefixed\", \"flare\") beside clean prose.",
+      "expectedBehavior": "coverage: complete (isolated PUA bullets must not trigger over-caution); exact search misses typed \"flare\" because Roboto emits U+FB02 (\"ﬂ\"), while relocatePdfReflow recovers it.",
+      "testScenario": {
+        "expectStaticChromeFont": true,
+        "typedQuotes": [
+          {
+            "label": "ligature-flare",
+            "text": "Emergency flare locker sealed and logged at desk.",
+            "visible": true,
+            "ligatureCase": true
+          },
+          {
+            "label": "bullet-clean",
+            "text": "Harbour buoy inspection completed before sunrise.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 21094,
+      "sha256": "d02d043157072467b8be4a4a72a7fc7c4335c1318af706d77eb417ec00691820",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+Roboto-Bold",
+        "BAAAAA+Roboto-Regular"
+      ]
+    },
+    {
+      "id": "RF-26",
+      "filename": "RF-26.pdf",
+      "source": "Generated locally by rsvg-convert 2.62.3 (Pango + HarfBuzz + cairo; BIZ UDGothic OFL-1.1 + STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (BIZ UDGothic, STIX Two Text)",
+      "licenseUrl": "https://scripts.sil.org/OFL",
+      "program": "rsvg-convert (Pango + HarfBuzz + cairo)",
+      "category": "tabular-narrow-columns",
+      "targetQuote": "QUARTERLY NET",
+      "whatItTests": "Dense narrow-column numeric ledger rendered by Pango+HarfBuzz+cairo with Unicode minus signs (−12.50), aligned numbers, and tabular cell reading order.",
+      "expectedBehavior": "coverage: complete; tests cell order, Unicode minus signs (U+2212 vs keyboard hyphen trap documented in P1-4), narrow numeric columns, and highlight box sanity.",
+      "testScenario": {
+        "typedQuotes": [
+          {
+            "label": "total-label",
+            "text": "QUARTERLY NET",
+            "visible": true
+          },
+          {
+            "label": "unicode-minus",
+            "text": "−12.50",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          true
+        ]
+      },
+      "bytes": 34454,
+      "sha256": "0b07044f6360f49fe93e95b7df0f07321e722895808ad92c0023c485e217a9ac",
+      "pdfProducer": "cairo 1.18.6 (https://cairographics.org)",
+      "pdfCreator": null,
+      "pdfVersion": "1.7",
+      "pages": 1,
+      "baseFonts": [
+        "OEWPZE+STIXTwoText",
+        "PVPMBB+BIZUDGothic-Bold",
+        "XADLLY+BIZUDGothic-Regular",
+        "GSFMKL+BIZUDGothic-Regular",
+        "TQCKSE+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-27",
+      "filename": "RF-27.pdf",
+      "source": "Generated locally by Apple sips -s format pdf (ImageIO / Quartz) from synthetic 150-dpi DeviceGray TIFF scan",
+      "license": "MIT (synthetic raster scan)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Apple sips (ImageIO / Quartz raster scan)",
+      "category": "pure-raster-scan",
+      "targetQuote": "Delivered: 36 oak planks to North Slipway.",
+      "whatItTests": "Genuine macOS ImageIO/Quartz raster-only PDF (offline replacement for Santa-blocked tiff2pdf); zero text layer.",
+      "expectedBehavior": "needsExtraction: [1] with reason \"noText\"; coverage: partial; never claims missing with complete.",
+      "testScenario": {
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 36043,
+      "sha256": "f5c9bc66695ffb1c098e630c326b504a0215697514241df6e04a1515f7c0c6da",
+      "pdfProducer": "macOS Version 27.3.1 (Build 26C91) Quartz PDFContext",
+      "pdfCreator": null,
+      "pdfVersion": "1.3",
+      "pages": 1,
+      "baseFonts": []
+    },
+    {
+      "id": "RF-28",
+      "filename": "RF-28.pdf",
+      "source": "Generated locally by Chrome Skia/PDF then /ToUnicode stripped by build-pdf-mutations.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF) + stripped /ToUnicode CMap",
+      "category": "missing-tounicode-damage",
+      "targetQuote": "Budget is 4500 for autumn slipway repairs.",
+      "whatItTests": "W1 missing /ToUnicode CMap trap: real Chrome embedded subset font with /ToUnicode removed; PDF.js emits raw CID/control gibberish without throwing.",
+      "expectedBehavior": "Baseline v0.5.0: returns garbled control chars/garbage yet coverage: complete and visual quote missing (Class A W1). Target: incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualText": "Budget is 4500 for autumn slipway repairs.",
+        "typedQuotes": [
+          {
+            "label": "budget",
+            "text": "Budget is 4500 for autumn slipway repairs.",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 44084,
+      "sha256": "c47c88c081352c4a04f81bb2592b5623b47e7657a2d5bef9e0201fe1bc2f1043",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-29",
+      "filename": "RF-29.pdf",
+      "source": "Generated locally by Chrome Skia/PDF (14 paragraphs) then page stream truncated at 70% by build-pdf-mutations.mjs (synthetic MIT text; STIX Two Text OFL-1.1)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF) + 70% truncated content stream",
+      "category": "damaged-content-stream",
+      "targetQuote": "Paragraph 14: Station 114 recorded calm seas",
+      "whatItTests": "W3 silent content-stream truncation: real 14-paragraph Chrome PDF cut at 70% of decompressed stream; PDF.js repairs silently and returns only early paragraphs.",
+      "expectedBehavior": "Baseline v0.5.0: late paragraphs vanish silently while coverage: complete (Class A W3). Target: unbalanced BT/ET sets incompleteText: true (partial) by default.",
+      "testScenario": {
+        "expectedVisualParagraphs": 14,
+        "missingLateQuote": "Paragraph 14: Station 114 recorded calm seas",
+        "typedQuotes": [
+          {
+            "label": "late-para-14",
+            "text": "Paragraph 14: Station 114 recorded calm seas",
+            "visible": true
+          }
+        ],
+        "pageComplete": [
+          false
+        ]
+      },
+      "bytes": 46524,
+      "sha256": "129eb2ffb9c437fc9e2096b0d8d9a1276d17ddbee4d4e57e4aa985852ab2bd4a",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 1,
+      "baseFonts": [
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText"
+      ]
+    },
+    {
+      "id": "RF-30",
+      "filename": "RF-30.pdf",
+      "source": "Generated locally by Chrome Skia/PDF + ISO 32000-1 incremental update for Hidden OCG (Page 1) & /Redact annotation over surcharge line (Page 2)",
+      "license": "MIT (text) + SIL OFL-1.1 (STIX Two Text)",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "program": "Google Chrome Headless (Skia/PDF) + PDF 1.5 OCG/Redact incremental update",
+      "category": "ocg-and-redact",
+      "targetQuote": "CONFIDENTIAL DRAFT 9900 - HIDDEN OCG LAYER",
+      "whatItTests": "Page 1: hidden PDF 1.5 Optional Content Group (/OFF) containing invisible text (W9/P0-3); Page 2: /Subtype /Redact annotation placed directly over \"Provisional surcharge amount pending harbour board review.\" (W5/P1-3).",
+      "expectedBehavior": "Baseline v0.5.0: Page 1 extracts hidden OCG text as complete/unique; Page 2 ignores /Redact annotation and claims complete. Target: both pages marked incompleteText: true (partial).",
+      "testScenario": {
+        "hiddenOcgQuote": "CONFIDENTIAL DRAFT 9900 - HIDDEN OCG LAYER",
+        "redactedLineQuote": "Provisional surcharge amount pending harbour board review.",
+        "pageComplete": [
+          false,
+          false
+        ]
+      },
+      "bytes": 85213,
+      "sha256": "6bc96406cd8d08709e3cd8ab206ddc9c6a1989ec44d2d026195b375ef2e7af08",
+      "pdfProducer": "Skia/PDF m160",
+      "pdfCreator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/160.0.0.0 Safari/537.36",
+      "pdfVersion": "1.4",
+      "pages": 2,
+      "baseFonts": [
+        "Helvetica",
+        "AAAAAA+STIXTwoText",
+        "BAAAAA+STIXTwoText",
+        "CAAAAA+STIXTwoText"
+      ]
+    }
+  ]
+}

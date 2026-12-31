@@ -8,7 +8,7 @@
 
 For researchers, legal and compliance reviewers, technical writers, and PDF or annotation platform engineers who need exact Unicode code-point citations, whole-document coverage accounting, W3C Web Annotation interoperability, and explicit human confirmation.
 
-**Status (2026-12-25):** Version 0.5.0 private review build (v0.1.0 tagged; SA-01 through SA-16 implemented). Marked private in package.json to prevent accidental npm registry publishing; install from GitHub source or local tarball.
+**Status (2026-12-31):** Version 0.5.0 private review build (v0.1.0 tagged; SA-01 through SA-16 implemented). Marked private in package.json to prevent accidental npm registry publishing; install from GitHub source or local tarball.
 **GitHub Pages URL status:** `https://phil8-li.github.io/open-source-anchor/` is the planned canonical URL pending GitHub Pages enablement by the repository owner.
 
 ## Verified install (not published to npm)
@@ -55,7 +55,7 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 - **Glyph highlight accuracy:** 0.00 pt max inner-edge error vs. 13.33 pt uniform advance; 0 pt painted-ink overhang on embedded Latin, Chinese, rotated, table, and vertical fixtures across Chromium 138, Firefox 139, and WebKit 18.5 on Linux
 - **Batch revalidation (0.5.0):** Median 0.2 ms per text-layer check across 40 quotes in a 200-page document (macOS arm64, Node 24.22.3)
 
-## Compatibility matrix (verified 2026-12-25)
+## Compatibility matrix (verified 2026-12-31)
 
 | Surface | Status | Verification source |
 | --- | --- | --- |
@@ -69,11 +69,11 @@ console.log(resolve(ref, { ...doc, version: '2', pages: ['cover', ...doc.pages] 
 
 - Not a document store, OCR engine, fuzzy matcher, or automatic citation repairer. Host applications own document identity, storage, permissions, OCR recognition, and human consent.
 - Only pdfjs-dist@6.5.438 is exercised; PDF.js byte extraction targets Node >=22.13 or >=24 while core and ./w3c require Node >=22.12.0.
-- uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is a distinct character sequence and is not counted.
-- A populated text layer does not guarantee a page contains no unrecognized image text, and PDF.js silently repairs some damaged PDFs without reporting dropped text.
-- Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; aligned runs support adjusted spacing and whole ligatures. Split ligatures are approximate, and scans without geometry have no overlay.
+- uniquenessProven checks exact character sequences within extracted page text; a duplicate passage split across a line break is another sequence unless you also inspect layoutCopies: true or relocatePdfReflow.
+- Under default mode, visual text inside raster images, invisible OCR layers, or drawn stamps leaves a page complete; evidence: 'strict' flags invisible Tr=3/7 text, drawn stamps, and raster images covering 25% or more of the visible page (imageArea >= 0.25). Even under evidence: 'strict', pages remain complete for text under an opaque black bar (without /Redact), white/opacity-0/clipped text, raster images under 25% of the page, handwritten vector /Ink annotations, silent cuts cleanly between complete BT/ET blocks, and plausible wrong Latin font mappings.
+- Highlight geometry uses PDF glyph advance widths rather than painted ink outlines; mergedRuns: true aligns per text item across Chrome, Quartz, and cairo runs, while split ligatures remain approximate and scans without geometry have no overlay.
 - Extraction fingerprints use a portable non-cryptographic digest to detect accidental extraction drift; they are neither file hashes nor cryptographic authentication.
-- Core entry points have no password option; password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.
+- Core entry points have no password option (extractPdfBytes sets error.code = 'passwordRequired'); password handling is demonstrated in demo/review/ and docs/INTEGRATION.md and must never be stored or logged.
 - Native substring search has no formal worst-case complexity bound, and Windows is not covered in CI.
 
 ## Documentation & source

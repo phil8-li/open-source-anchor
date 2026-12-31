@@ -107,7 +107,7 @@
         "@id": "https://phil8-li.github.io/open-source-anchor/#breadcrumbs"
       },
       "inLanguage": "en",
-      "dateModified": "2026-12-25"
+      "dateModified": "2026-12-31"
     },
     {
       "@type": "BreadcrumbList",
@@ -279,7 +279,7 @@ console.log(resolve(ref, revised))
           </article>
           <article class="card">
             <h3>Coverage &amp; OCR revalidation</h3>
-            <p><code>relocatePdf</code>, <code>confirmPdfRelocation</code>, <code>applyOcrResults</code>, and <code>revalidatePdfConfirmation</code> track <code>needsExtraction</code>, <code>incompleteText</code> (unloaded fonts or form/note/stamp annotations), and reopen confirmed citations with <code>reopenReview</code> if later OCR reveals a duplicate.</p>
+            <p><code>relocatePdf</code>, <code>confirmPdfRelocation</code>, <code>applyOcrResults</code>, and <code>revalidatePdfConfirmation</code> track <code>needsExtraction</code>, <code>incompleteText</code> (unloaded fonts, garbled glyphs, truncated streams, hidden layers, visible redactions, or form/note/stamp annotations, plus opt-in <code>evidence: 'strict'</code>), and reopen confirmed citations with <code>reopenReview</code> if later OCR reveals a duplicate.</p>
           </article>
           <article class="card">
             <h3>W3C Web Annotation selectors</h3>
@@ -287,15 +287,15 @@ console.log(resolve(ref, revised))
           </article>
           <article class="card">
             <h3>Glyph-accurate PDF highlights</h3>
-            <p><code>highlight</code> computes <code>pdf</code> user-space boxes and top-left <code>normalized</code> display boxes across <code>/Rotate</code> (0/90/180/270), <code>CropBox</code>, <code>/UserUnit</code>, vertical text, and mixed CJK tables, measuring adjusted letter spacing when glyph runs align.</p>
+            <p><code>highlight</code> computes <code>pdf</code> user-space boxes and top-left <code>normalized</code> display boxes across <code>/Rotate</code> (0/90/180/270), <code>CropBox</code>, <code>/UserUnit</code>, vertical text, and mixed CJK tables, with opt-in <code>mergedRuns: true</code> for per-item alignment across real PDF engines.</p>
           </article>
           <article class="card">
-            <h3>Same-revision review (SA-16)</h3>
-            <p><code>relocatePdf(..., { includeSameRevision: true })</code> lets hosts confirm a passage within its original revision or re-decide after extraction improves, while keeping core <code>relocate</code> strictly cross-revision.</p>
+            <h3>Reflow &amp; same-revision review</h3>
+            <p><code>relocatePdfReflow</code> suggests exact per-page segments across line wraps, hyphens, ligatures, page breaks, and opt-in <code>inferredSpaces: true</code>; <code>relocatePdf(..., { includeSameRevision: true, layoutCopies: true })</code> supports same-revision confirmation and wrapped-copy counts.</p>
           </article>
           <article class="card">
-            <h3>Optional viewer &amp; React overlay</h3>
-            <p><code>open-source-anchor/viewer</code> exposes <code>renderPdfPage</code> and <code>overlayRects</code>; <code>open-source-anchor/react</code> provides a decorative <code>HighlightOverlay</code> for optional peer React 18 or 19.</p>
+            <h3>Drop-in viewer &amp; React wrapper</h3>
+            <p><code>open-source-anchor/viewer</code> exposes <code>createReviewViewer</code>, <code>computeReviewState</code>, <code>VIEWER_CSS</code>, <code>renderPdfPage</code>, and <code>overlayRects</code>; <code>open-source-anchor/react</code> provides SSR-safe <code>ReviewViewer</code> and <code>HighlightOverlay</code> for optional peer React 18 or 19.</p>
           </article>
         </div>
       </div>
@@ -344,7 +344,7 @@ console.log(resolve(ref, revised))
 
     <section class="band" id="compatibility">
       <div class="wrap">
-        <h2 id="compat-heading">Compatibility matrix (verified 2026-12-25)</h2>
+        <h2 id="compat-heading">Compatibility matrix (verified 2026-12-31)</h2>
         <p class="band-intro">
           Tested runtimes, optional peers, and untested platforms verified directly from repository CI workflows and local tests.
         </p>
@@ -393,7 +393,7 @@ console.log(resolve(ref, revised))
       <div class="wrap">
         <h2>Honest limitations &amp; maturity</h2>
         <p class="band-intro">
-          <strong>Maturity (2026-12-25):</strong> Version <code>0.5.0</code> private review build (<code>v0.1.0</code> tagged; SA-01 through SA-16 implemented; <code>private: true</code>, not published to npm).
+          <strong>Maturity (2026-12-31):</strong> Version <code>0.5.0</code> private review build (<code>v0.1.0</code> tagged; SA-01 through SA-16 implemented; <code>private: true</code>, not published to npm).
         </p>
         <ul class="plain-list">
           <li><strong>Host responsibilities:</strong> Not a document store, OCR engine, fuzzy matcher, or automatic citation repairer. Hosts own identity, persistence, permissions, OCR recognition, and human consent.</li>
@@ -427,7 +427,7 @@ console.log(resolve(ref, revised))
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Open Source Anchor v0.5.0 · MIT License · By <a href="https://www.haoyangli.com">Haoyang (Phil) Li</a> (<a href="https://github.com/phil8-li">phil8-li</a>) · Updated 2026-12-25</p>
+      <p>Open Source Anchor v0.5.0 · MIT License · By <a href="https://www.haoyangli.com">Haoyang (Phil) Li</a> (<a href="https://github.com/phil8-li">phil8-li</a>) · Updated 2026-12-31</p>
       <nav class="footer-links" aria-label="Footer">
         <a href="./index.md">Markdown</a>
         <a href="./compare/">Compare</a>

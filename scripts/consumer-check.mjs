@@ -167,6 +167,29 @@ if (pdfjs) {
       /confirmed/i.test(withPdf)) throw new Error('Expected unconfirmed matches before and after OCR')
   console.log('ok packed example with pdfjs-dist (4 rotations, an OCR-only page, and same-revision candidates)')
   console.log(`ok reference integration with pdfjs-dist: ${reviewSmoke()}`)
+  // The options that are off by default, on the packed fixtures.
+  writeFileSync(join(dir, 'options-smoke.mjs'), `import {pathToFileURL} from 'node:url'
+import {anchor} from 'open-source-anchor'
+import {extractPdfBytes, highlight, relocatePdf, relocatePdfReflow} from 'open-source-anchor/pdf'
+const {layoutPdf} = await import(pathToFileURL('node_modules/open-source-anchor/fixtures/layout-pdf.js'))
+const {encryptedPdf} = await import(pathToFileURL('node_modules/open-source-anchor/fixtures/encrypted-pdf.js'))
+const id = {scope: 's', id: 'i', version: '2'}
+const typed = quote => anchor({...id, version: '1', pages: [quote]}, {page: 1, start: 0, end: quote.length})
+const file = layoutPdf({pages: [{runs: [{x: 40, y: 240, size: 10, text: 'W'}, {x: 48.78, y: 240, size: 10, text: 'M'}, {x: 40, y: 200, size: 20, text: 'WIDE', charSpacing: 5}]}]})
+const map = await extractPdfBytes(file, {mergedRuns: true, evidence: 'report', annotationText: true})
+const plain = await extractPdfBytes(file)
+const [page] = map.pages
+if (map.extractionId !== plain.extractionId || plain.pages[0].evidence || plain.pages[0].annotations) throw Error('the options changed the default')
+if (page.evidence.invisibleText || page.evidence.imageArea !== 0 || page.annotations.length) throw Error('wrong evidence')
+if (!page.inferredSpaces?.length || relocatePdfReflow(typed('WIDE'), map, id).status !== 'none' ||
+  relocatePdfReflow(typed('WIDE'), map, id, {inferredSpaces: true}).suggestions[0].transforms[0] !== 'inferred-space') throw Error('made spaces')
+if (relocatePdf(typed('WM'), map, id, {layoutCopies: true}).layoutCopies?.count !== 1) throw Error('copies')
+const code = await extractPdfBytes(encryptedPdf()).then(() => 'opened', error => error.message + ' ' + error.code)
+console.log([highlight(map, {page: 1, start: 0, end: 1}).boxes[0].geometryPrecision, code].join(', '))
+`)
+  const optionsOut = run(process.execPath, ['options-smoke.mjs']).trim()
+  if (optionsOut !== 'glyph, invalid PDF passwordRequired') throw new Error(`the new options failed: ${optionsOut}`)
+  console.log(`ok options that are off by default: ${optionsOut}`)
   if (tsc) {
     copyFileSync(join(here, 'consumer/pdfjs-check.ts'), join(dir, 'pdfjs-check.ts'))
     copyFileSync(join(here, 'consumer/tsconfig.pdfjs.json'), join(dir, 'tsconfig.pdfjs.json'))

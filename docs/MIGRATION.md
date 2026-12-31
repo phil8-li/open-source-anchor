@@ -1,5 +1,23 @@
 # Migration
 
+## Real-file coverage hardening & opt-in PDF options (unreleased after 0.5.0)
+
+No function was removed or renamed. Clean files without the defects below keep the same `text`, offsets, and `extractionId`, so existing saved decisions stay `valid`.
+
+- **Default `incompleteText` additions (Class A):** a page now sets `incompleteText: true` by default (so `coverage: 'partial'`, `uniquenessProven: false`, and missing quotes return `needsExtraction`) when any of the following is detected:
+  - garbled or unmapped glyphs: control characters (outside tab/CR/LF), `U+FFFD`, Unicode noncharacters, Private Use Area characters embedded inside a word, misplaced Indic dependent vowel signs or viramas following no letter, or one glyph holding two Arabic/Hebrew letters (which PDF.js swaps);
+  - unbalanced text blocks (`BT`/`ET` mismatch from a truncated content stream);
+  - text inside a hidden PDF 1.5 Optional Content Group (`OCG` / `OCMD` layer switched off);
+  - XFA-only dynamic forms (`IsXFAPresent: true` without AcroForm fields, which render a placeholder "please wait" page);
+  - visible `/Subtype /Redact` annotations (`Hidden` and `NoView` annotations are ignored).
+- **Default `page.inferredSpaces` field:** `extractPdf` and `extractPdfBytes` now attach `page.inferredSpaces: number[]` by default whenever PDF.js synthesizes spaces from visual gaps (omitted when empty, excluded from `fingerprint()` so `extractionId` stays unchanged).
+- **Saved decisions on affected pages:** on a new extraction of a page with any of the Class A conditions above, `extractionId` changes and `revalidatePdfConfirmation` returns `reopenReview` (`extractionChanged` / `coverageChanged`). That is intended: older extractions could claim `complete` coverage over garbled, hidden, truncated, or redacted pages.
+- **New opt-in options (all off by default):**
+  - `extractPdfBytes` / `extractPdf`: `evidence: 'off' | 'report' | 'strict'` (only `'strict'` affects `incompleteText` and `extractionId`), `mergedRuns: boolean`, `annotationText: boolean`.
+  - `relocatePdf` / `relocatePdfBatch` / `computeReviewState`: `layoutCopies: boolean`.
+  - `relocatePdfReflow` / `computeReviewState`: `inferredSpaces: boolean`.
+- **Error code & option validation:** `extractPdfBytes` still throws `Error('invalid PDF')`, now with `error.code === 'passwordRequired' | 'invalidPdf'`. `confirmPdfRelocation` now throws `'invalid options'` if `action` contains an unknown key (such as `includeSameRevision: true`) instead of returning `reopenReview` with `humanSelectionRequired`.
+
 ## Highlight geometry after 0.5.0
 
 `highlight` still returns `glyph` or `uniform-fallback`. With a fresh extraction it can measure letter and word

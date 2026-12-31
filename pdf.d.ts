@@ -53,6 +53,16 @@ export interface PdfDocumentLike {
   numPages: number
   getPage(pageNumber: number): Promise<PdfPageLike>
   getPageLabels?(): Promise<string[] | null>
+  /**
+   * Used to find text in a layer that is not visible. `isVisible` gets the layer object of the operator list, as in PDF.js.
+   * Leave it out only when you know that the file has no hidden layer. A failed answer gives every page `incompleteText`.
+   */
+  getOptionalContentConfig?(): Promise<{isVisible(group: any): boolean} | null>
+  /**
+   * Used to find a form that only an XFA reader can show: its pages hold a "please wait" text. A failed answer gives every
+   * page `incompleteText`.
+   */
+  getMetadata?(): Promise<{info: unknown} | null>
 }
 /** The parts of the pdfjs-dist module that extractPdfBytes() uses. */
 export interface PdfJsLike {
@@ -68,6 +78,27 @@ export type PdfSpan = {
   /** Vertical writing: [low, high] per logical code point from bottom-left toward top-left; unshifted is [0, 1]. */
   shifts?: number[]
   precisionReason?: PrecisionReason
+}
+/**
+ * Signs that a person may see something else than `text` says. They prove nothing by themselves. Annotations, tiling patterns
+ * and soft masks are not measured. A host page without an operator list or annotations gives `false` and 0.
+ */
+export type PdfPageEvidence = {
+  /** Text is drawn in an invisible mode (render mode 3 or 7), like the OCR layer of a scan. */
+  invisibleText: boolean
+  /** Part of the visible page that pictures cover, 0 to 1. */
+  imageArea: number
+  /** A visible stamp has a picture. It can show letters that are drawn as shapes. */
+  drawnStamp: boolean
+}
+/** Text that a form field or a note shows. The author, the field name and the value of a password field are never copied. */
+export type PdfAnnotationText = {
+  /** The PDF annotation subtype, such as `Widget` (a form field), `Text` (a sticky note), `FreeText` or `Highlight`. */
+  kind: string
+  /** The value of a field, the chosen labels of a menu or list, the value of a selected box, or the comment of a note. */
+  text: string
+  /** In PDF user space. Left out when the file gives no usable box. */
+  rect?: PdfBox
 }
 export type ExtractedPage = {
   ocr?: Omit<import('./ocr.js').OcrResult, 'page'>
@@ -85,10 +116,27 @@ export type ExtractedPage = {
    * Chinese font that needs `cMapUrl`), an annotation on it shows text (a filled form field, a note, a stamp; not the
    * description of a link), or its operator list or annotations could not be read. PDF.js reports none of these. The page is
    * uncertain and coverage is partial.
+   * Also present when `text` is known to be wrong or not on the page: a glyph has a control character, U+FFFD, a noncharacter or
+   * a private-use character inside a word; an Indic vowel sign follows no letter; one glyph holds two right-to-left letters,
+   * which PDF.js swaps; the drawing instructions stop inside a text block; text is in a hidden layer; a redaction mark is
+   * visible; or the file is a form that only an XFA reader can show. `evidence: 'strict'` adds its own signs.
    */
   incompleteText?: true
   text: string
   spans: PdfSpan[]
+  /**
+   * Code point offsets of the spaces in `text` that the page does not paint: PDF.js wrote them for a gap, as in a heading with
+   * wide letter spacing. Present only when there are any. Not part of `extractionId`. A space that is not listed can still be
+   * one, when the operators do not show it. applyOcrResults() removes the list with the text.
+   */
+  inferredSpaces?: number[]
+  /** Present only with `evidence: 'report'` or `'strict'`. Not part of `extractionId`. applyOcrResults() removes it. */
+  evidence?: PdfPageEvidence
+  /**
+   * Present only with `annotationText: true`; [] when nothing is shown, left out when the annotations could not be read. In the
+   * order of PDF.js. Never part of `text`, `extractionId` or a search.
+   */
+  annotations?: PdfAnnotationText[]
 }
 /**
  * noText: no text layer (a scan) or white space only. limit: past maxPages or maxCharsPerPage. malformedText: a lone
@@ -107,6 +155,8 @@ export type UnextractedPage = {
   reason: ExtractionGapReason
   text: string
   spans: PdfSpan[]
+  /** Only with `annotationText: true` and the reason `noText`: a page can hold nothing but a filled form. */
+  annotations?: PdfAnnotationText[]
 }
 export type PdfPageMap = ExtractedPage | UnextractedPage
 export type PdfExtraction = {
@@ -126,7 +176,22 @@ export type ExtractOptions = {
   maxPages?: number
   /** 1..10000000, default 1000000. A longer page becomes a gap with reason 'limit'. */
   maxCharsPerPage?: number
+  /**
+   * Default false: one line that does not match its operator makes the whole page approximate. With true each text item is
+   * decided by itself, also when it holds many operators or a part of one. Only an item whose glyphs are all painted within
+   * 0.5 pt of where it says they are gets `glyph` boxes.
+   */
+  mergedRuns?: boolean
+  /**
+   * Default 'off'. 'report' adds `page.evidence`. 'strict' also gives a page `incompleteText` when it has invisible text, a
+   * drawn stamp, or pictures on a quarter of it or more. Only that changes `extractionId`.
+   */
+  evidence?: 'off' | 'report' | 'strict'
+  /** Default false. Add `page.annotations`: the text that fields and notes show. The page stays `incompleteText`. */
+  annotationText?: boolean
 }
+/** What extractPdfBytes() throws for a file it cannot read. The message is always 'invalid PDF'. */
+export type InvalidPdfError = Error & {code: 'passwordRequired' | 'invalidPdf'}
 export type PdfIdentity = Omit<Source, 'pages'>
 export type NeedsExtraction = {status: 'needsExtraction'; pages: number[]}
 export type HighlightBox = {
@@ -148,7 +213,8 @@ export function loadPdfJs(): Promise<PdfJsLike>
  * Open PDF bytes with PDF.js, extract, then destroy. Any Uint8Array works, including a Node.js Buffer; the bytes are
  * copied into a private plain Uint8Array. Rejects with 'invalid PDF data', 'invalid options',
  * 'pdfjs-dist is not installed', 'pdfjs-dist failed to load', 'invalid PDF' (malformed, encrypted, no pages, or any
- * PDF.js error) or 'page limit exceeded'. To ask for a password, open the file with PDF.js yourself and pass the document
+ * PDF.js error) or 'page limit exceeded'. An 'invalid PDF' error is an InvalidPdfError: its `code` is 'passwordRequired' when
+ * PDF.js asked for a password, else 'invalidPdf'. To ask for a password, open the file with PDF.js yourself and pass the document
  * to extractPdf(): see docs/INTEGRATION.md.
  */
 export function extractPdfBytes(data: Uint8Array, options?: ExtractOptions): Promise<PdfExtraction>
@@ -187,8 +253,15 @@ export type PdfCoverage = {
   readonly multipleMatches: boolean
 }
 export type PdfCandidate = Readonly<RelocationCandidate & PdfCoverage & {quote: string; candidateId: string}>
+/**
+ * Places that hold the text in any layout, by the rules of relocatePdfReflow(): the exact copies, and copies whose lines, hyphens,
+ * ligatures or pages differ. More than `candidates` when a copy breaks to a new line. `truncated`: there can be more.
+ */
+export type PdfLayoutCopies = {readonly count: number; readonly truncated: boolean}
 export type PdfReview = Readonly<Omit<RelocationReview, 'status' | 'candidates'> & PdfCoverage & {
   status: RelocationReview['status'] | 'needsExtraction'; candidates: readonly PdfCandidate[]
+  /** Only with the option `layoutCopies`. */
+  layoutCopies?: PdfLayoutCopies
 }>
 export type PdfAnchor = Readonly<Anchor & PdfCoverage & {decisionId: string}>
 export type PdfConfirmation = PdfCoverage & {readonly status: 'confirmed'; readonly anchor: PdfAnchor}
@@ -202,6 +275,11 @@ export type PdfRelocateOptions = RelocateOptions & {
    * new decision after the reading changed. The place it came from is one of them; compare `from`. Default false.
    */
   includeSameRevision?: boolean
+  /**
+   * Add `layoutCopies` to the review. `uniquenessProven` keeps its meaning, one exact character sequence. A candidate does not
+   * carry the count, so a decision does not bind it. It searches the whole text once more for each anchor. Default false.
+   */
+  layoutCopies?: boolean
 }
 /**
  * List exact candidates in one extraction, with its coverage. With `includeSameRevision` the result is always a PdfReview:
@@ -215,7 +293,8 @@ export function relocatePdf(ref: PdfAnchor, extraction: PdfExtraction, identity:
 export function relocatePdf(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, options?: PdfRelocateOptions): PdfReview
 /**
  * Accept one listed candidate after a person chose it, also one from the anchor's own revision. A candidate that was
- * changed, or that was listed for another reading, gives `reopenReview`.
+ * changed, or that was listed for another reading, gives `reopenReview`. A key other than `humanSelected` in `action` throws
+ * 'invalid options'; confirmPdfReflow() answers `reopenReview` there.
  */
 export function confirmPdfRelocation(ref: Anchor, extraction: PdfExtraction, identity: PdfIdentity, choice: PdfCandidate,
   action: {humanSelected: true}): PdfConfirmation | ReopenReview
@@ -241,6 +320,12 @@ export type PdfReflowOptions = RelocateOptions & {
   originExtraction?: PdfExtraction
   contextHint?: {prefix?: string; suffix?: string}
   includeSameRevision?: boolean
+  /**
+   * Let a space of `page.inferredSpaces` also mean nothing, so `SPACED` finds `S P A C E D`; the suggestion then has the
+   * transform `inferred-space`. A painted space always stays, and two numbers are never joined. Throws 'invalid extraction'
+   * for a list that does not point at spaces. confirmPdfReflow() and revalidatePdfReflow() need no option. Default false.
+   */
+  inferredSpaces?: boolean
 }
 export type PdfReflowConfirmation = ReflowConfirmation & ReflowCoverage & {readonly decisionId: string}
 export type PdfReflowValidation = ReopenReview | (ReflowCoverage & {readonly status: 'valid'; readonly decision: PdfReflowConfirmation})

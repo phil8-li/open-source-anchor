@@ -8,14 +8,22 @@
 import {digest, seal} from './coverage.js'
 import {anchorSpan} from './span.js'
 import {
-  codePointLength, contextAround, denseCopy, fail, intWithin, isObject, isRecord, isSafeInteger, isText, isWellFormedString, keysWithin, ownFields,
+  codePointLength, contextAround, denseCopy, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isText, isWellFormedString, keysWithin, ownFields,
   readAnchor, readOptions, readSource, sliceCodePoints,
 } from './text.js'
 
-const TRANSFORMS = Object.freeze(['line-break', 'whitespace', 'hyphen-join', 'ligature', 'page-break', 'skipped-header-footer', 'skipped-footnote'])
-const [LINE, SPACE, HYPHEN, LIGATURE, PAGE, MATTER, NOTE] = TRANSFORMS.map((_, i) => 1 << i)
+const TRANSFORMS = Object.freeze(['line-break', 'whitespace', 'hyphen-join', 'ligature', 'page-break', 'skipped-header-footer', 'skipped-footnote', 'inferred-space'])
+const [LINE, SPACE, HYPHEN, LIGATURE, PAGE, MATTER, NOTE, MADE] = TRANSFORMS.map((_, i) => 1 << i)
 const AGREEMENT = Object.freeze(['both', 'prefix', 'suffix', 'none', 'not-checked'])
 const LIGATURES = new Map(['ff', 'fi', 'fl', 'ffi', 'ffl', 'st', 'st'].map((letters, i) => [0xfb00 + i, letters]))
+// The Hebrew alef-lamed and the Arabic presentation forms: lam-alef and other ligatures, and letters in their joined form. A
+// form with a space inside (a whole phrase, or a mark by itself) stays one character: its words would have no place of their own.
+for (const [from, to] of [[0xfb4f, 0xfdff], [0xfe70, 0xfefc]]) {
+  for (let code = from; code <= to; code++) {
+    const form = String.fromCharCode(code), letters = form.normalize('NFKC')
+    if (letters !== form && !/\s/.test(letters)) LIGATURES.set(code, letters)
+  }
+}
 
 // Bounds, so that repetitive text cannot make one call run for minutes. Reaching one sets `truncated`.
 const MAX_STEPS = 5_000_000
@@ -54,6 +62,15 @@ function read(text) {
 const after = (part, k) => part.pos[k] + (part.code[k] > 0xffff ? 2 : 1)
 /** The gap between characters k and k + 1. */
 const gapAfter = (part, k) => part.at[k + 1] === part.at[k] ? '' : part.text.slice(after(part, k), part.pos[k + 1] ?? part.text.length)
+/** The gap as compareGaps() reads it. `bare` is the gap without the spaces that the page does not paint, when it has any. */
+function gapOf(part, k) {
+  const text = gapAfter(part, k)
+  if (!part.made?.size || !text) return {text}
+  const first = part.at[k] + 1
+  const chars = Array.from(text)
+  const bare = chars.filter((_, i) => !part.made.has(first + i))
+  return bare.length < chars.length ? {text, bare: bare.join('')} : {text}
+}
 const gapBefore = (part, k) => part.text.slice(k ? after(part, k - 1) : 0, part.pos[k])
 
 // ---- Lines at the edges of a page ----
@@ -187,9 +204,9 @@ function connect(parts, side, isRunning) {
 }
 
 /** The pages of a revision. A blank page is as closed as a page that was not read: nothing shows that it is really empty. */
-function pageParts(pages, unread, side = 'revision') {
+function pageParts(pages, unread, side = 'revision', made) {
   const parts = pages.map((text, i) => {
-    const part = Object.assign(read(text), {page: i + 1, base: 0})
+    const part = Object.assign(read(text), {page: i + 1, base: 0, made: made?.[i]})
     part.closed = unread.has(i + 1) || !part.code.length
     part.lines = part.closed ? [] : linesOf(part)
     return part
@@ -247,14 +264,22 @@ function changesBetween(a, b) {
   return mask || (a.text === b.text && !a.join === !b.join ? 0 : LINE)
 }
 
+/** Would these characters be one number without the gap between them? */
+const inNumber = (before2, before, next) => is(/\p{Nd}/u, next) && (is(/\p{Nd}/u, before) || (is(/[.,]/, before) && is(/\p{Nd}/u, before2)))
+
 /** The transforms between two gaps, or -1 when they cannot be the same text. */
 function compareGaps(a, b, before2, before, next) {
   if (a.text === b.text && !a.join && !b.join) return 0
-  const join = !(is(/\p{Nd}/u, next) && (is(/\p{Nd}/u, before) || (is(/[.,]/, before) && is(/\p{Nd}/u, before2))))
+  const join = !inNumber(before2, before, next)
   const letters = is(/[\p{L}\p{M}]/u, before) && is(/\p{L}/u, next)
   const read = gap => readings(gap.join ? `${gap.join.tail}\f${gap.join.head}` : gap.text, join, letters)
   const other = read(b)
-  return read(a).some(reading => other.includes(reading)) ? changesBetween(a, b) : -1
+  if (read(a).some(reading => other.includes(reading))) return changesBetween(a, b)
+  // Only when the caller asked for it: a space that PDF.js made from a gap can also be nothing. A painted space never is, and
+  // two numbers are never run together, because a gap is also how the columns of a table are kept apart.
+  if (b.bare === undefined || !join) return -1
+  const change = compareGaps(a, {text: b.bare}, before2, before, next)
+  return change < 0 ? -1 : change | MADE
 }
 
 /**
@@ -292,7 +317,7 @@ function search(quote, doc, onlyPage) {
   /** The ways on from character k: the next one on the page, and each join that leaves from here. */
   const waysOn = (parts, p, k) => {
     const part = parts[p]
-    const ways = k + 1 < part.code.length ? [{p, k: k + 1, gap: {text: gapAfter(part, k)}}] : []
+    const ways = k + 1 < part.code.length ? [{p, k: k + 1, gap: gapOf(part, k)}] : []
     for (const join of part.joins) if (join.from === k) ways.push({p: p + 1, k: join.k, gap: {text: join.tail + join.head, join}})
     return ways
   }
@@ -314,7 +339,7 @@ function search(quote, doc, onlyPage) {
       if (qk < q.firstExit && dk < d.firstExit) { // the usual case: one way on, on both sides
         const next = d.code[dk + 1]
         if (next === undefined || q.code[qk + 1] !== next) return
-        const change = compareGaps({text: gapAfter(q, qk)}, {text: gapAfter(d, dk)}, d.code[dk - 1], d.code[dk], next)
+        const change = compareGaps({text: gapAfter(q, qk)}, gapOf(d, dk), d.code[dk - 1], d.code[dk], next)
         if (change < 0) return
         mask |= change
         qk++
@@ -514,7 +539,7 @@ function contextOf(segments, source, max) {
 }
 
 /** `origin` is {source, unread} or undefined. Returns the review and whether the text matches in more than one place. */
-export function listReflow(at, source, unread, limits, {origin, hint, sameRevision = false, needMultiple = false}) {
+export function listReflow(at, source, unread, limits, {origin, hint, sameRevision = false, needMultiple = false, made}) {
   const {includeContext, maxContextChars, maxCandidates} = limits
   const want = wantedContext(at, origin, hint)
   const from = originOf(at)
@@ -523,7 +548,7 @@ export function listReflow(at, source, unread, limits, {origin, hint, sameRevisi
   if (!listing && !needMultiple) {
     return {multiple: false, review: {status: 'sameRevision', scope, id, version, from, suggestions: [], truncated: false}}
   }
-  const doc = pageParts(source.pages, unread)
+  const doc = pageParts(source.pages, unread, 'revision', made)
   const {matches, limited} = search(quoteParts(at.segments, doc.anyNumber), doc)
   const ranked = listing ? matches.map((match, order) => ({...match, order, agreement: agreement(match, doc, want)}))
     .sort((a, b) => RANK[a.agreement] - RANK[b.agreement] || cost(a) - cost(b) || a.order - b.order) : []
@@ -534,9 +559,34 @@ export function listReflow(at, source, unread, limits, {origin, hint, sameRevisi
     scope, id, version, from, suggestions, truncated: listing && (limited || matches.length > maxCandidates)}}
 }
 
+/**
+ * How many places hold the text of an anchor in any layout, exact copies included. A page that was read in part is searched by
+ * itself: its copies count, but no text is joined to it. `cache` keeps the parsed pages for the next anchor on this extraction.
+ */
+export function countCopies(at, source, unread, cache) {
+  const {doc, alone} = cache.layout ??= {doc: pageParts(source.pages, unread),
+    alone: [...unread].filter(page => source.pages[page - 1].trim()).map(page => ({page, parts: pageParts([source.pages[page - 1]], new Set())}))}
+  const places = new Set()
+  const quote = quoteParts([at], doc.anyNumber)
+  let truncated = false
+  const add = (parts, move) => {
+    const {matches, limited} = search(quote, parts)
+    for (const {segments} of matches) places.add(placeOf(segments.map(move)))
+    truncated ||= limited
+  }
+  add(doc, segment => segment)
+  for (const {page, parts} of alone) add(parts, segment => ({...segment, page}))
+  for (const [i, text] of source.pages.entries()) {
+    const {starts, more} = findOccurrences(text, at.quote, MAX_MATCHES)
+    for (const start of starts) places.add(placeOf([{page: i + 1, start, end: start + at.end - at.start}]))
+    truncated ||= more
+  }
+  return {count: places.size, truncated}
+}
+
 /** Search again and build the confirmation for exactly these segments, or null. */
-export function acceptReflow(at, source, unread, segments, onlyPage) {
-  const doc = pageParts(source.pages, unread)
+export function acceptReflow(at, source, unread, segments, onlyPage, made) {
+  const doc = pageParts(source.pages, unread, 'revision', made)
   const {matches, limited} = search(quoteParts(at.segments, doc.anyNumber), doc, onlyPage)
   const multiple = matches.length > 1 || limited
   const key = placeOf(segments)

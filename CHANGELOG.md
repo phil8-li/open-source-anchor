@@ -2,8 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- Default Class-A PDF coverage safeguards (`incompleteText: true` on garbled/unmapped glyphs including control characters, `U+FFFD`, noncharacters, in-word PUA characters, misplaced Indic vowel signs/viramas, and swapped Arabic/Hebrew multi-letter glyphs; unbalanced `BT`/`ET` text blocks; hidden PDF 1.5 Optional Content Group layers; XFA-only dynamic forms; and visible `/Subtype /Redact` annotations).
+- Opt-in PDF options (all off by default to preserve `extractionId` compatibility on clean files): `evidence: 'off' | 'report' | 'strict'`, `mergedRuns: boolean`, `annotationText: boolean` on `extractPdfBytes` / `extractPdf`; `layoutCopies: boolean` on `relocatePdf` / `relocatePdfBatch` / `computeReviewState`; and `inferredSpaces: boolean` on `relocatePdfReflow` / `computeReviewState`.
+- Structured `error.code` (`'passwordRequired' | 'invalidPdf'`) on `InvalidPdfError` thrown by `extractPdfBytes`.
+- 30-file real-engine PDF evaluation corpus and runner (`eval/real-files/`, `scripts/eval-real-files.mjs`, excluded from the packed npm tarball); see the [30-file real-engine report](https://github.com/phil8-li/open-source-anchor/blob/main/eval/real-files/REPORT.md).
+
 ### Fixed
 
+- `confirmPdfRelocation` now throws `'invalid options'` when `action` contains an unknown key (such as `includeSameRevision: true`) instead of returning `reopenReview` with `humanSelectionRequired`.
+- Reflow review finds a word whose Arabic or Hebrew letters are stored as one presentation-form character (such as `U+FEFB` lam-alef, `U+FDF2` or `U+FB4F`), with the transform `'ligature'`.
+- `applyOcrResults` removes `inferredSpaces` and `evidence` from a page whose text it replaces.
+- An error object that cannot be read still gives the fixed `'invalid PDF'` message.
 - Older confirmations survive relocation when the quote matches and PDF revalidation succeeds.
 - Unchanged extraction updates preserve pending and completed OCR, matches and the current page. Document switches and omitted React callbacks no longer reuse old handlers.
 - Changing document identity without a replacement source clears the old review. Unreadable extractions show a fixed error.

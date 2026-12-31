@@ -6,24 +6,27 @@
 //   pdf         PDF user space in unscaled units, origin bottom-left, before /Rotate (the physical page). Same for every rotation.
 //   normalized  fractions of the displayed page after the crop and /Rotate, origin top-left, x right, y down.
 // The visible page is PDF.js `view`: the CropBox clipped to the MediaBox (ISO 32000-1, 14.11.2).
-import {annotationsShowText} from './internal/annotations.js'
-import {alignRuns, fractions, inRange, readGeometry, readOperators, readQuad} from './internal/glyphs.js'
+import {readAnnotations} from './internal/annotations.js'
+import {alignMerged, alignRuns, fractions, inRange, inferredSpaces, readGeometry, readOperators, readQuad} from './internal/glyphs.js'
 import {relocate, resolve} from './index.js'
 import {DEFAULTS as LISTING, OPTIONS as LISTING_RULES, confirmOccurrence, listOccurrences} from './relocation.js'
 import {OWNER, candidateId, decisionId, fingerprint, pageLength, readCandidate, readDecision, readDecisionAnchor, seal} from './internal/coverage.js'
 import {
-  REFLOW_DEFAULTS, REFLOW_RULES, acceptReflow, choiceMatches, listReflow, readHint, readReflowChoice, readReflowRef, reflowId, snapshot, stable,
+  REFLOW_DEFAULTS, REFLOW_RULES, acceptReflow, choiceMatches, countCopies, listReflow, readHint, readReflowChoice, readReflowRef, reflowId, snapshot, stable,
 } from './internal/reflow.js'
 export {serializePdfAnchor, deserializePdfAnchor} from './internal/coverage.js'
 import {
-  codePointLength, denseCopy, fail, findOccurrences, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isWellFormedString, keysWithin,
-  ownFields, readAnchor, readOptions, readSource,
+  codePointLength, denseCopy, fail, findOccurrences, hasStraySign, intWithin, isObject, isRecord, isSafeInteger, isScore, isText, isUnreadable,
+  isWellFormedString, keysWithin, ownFields, readAnchor, readOptions, readSource,
 } from './internal/text.js'
 
-const LIMITS = Object.freeze({glyphMetrics: v => typeof v === 'boolean', maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
-const DEFAULT_LIMITS = Object.freeze({glyphMetrics: true, maxPages: 1000, maxCharsPerPage: 1_000_000})
-const REVIEW_RULES = Object.freeze({...LISTING_RULES, includeSameRevision: v => typeof v === 'boolean'})
-const REVIEW_DEFAULTS = Object.freeze({...LISTING, includeSameRevision: false})
+const isBoolean = value => typeof value === 'boolean'
+const EVIDENCE = Object.freeze(['off', 'report', 'strict'])
+const LIMITS = Object.freeze({glyphMetrics: isBoolean, mergedRuns: isBoolean, annotationText: isBoolean, evidence: v => EVIDENCE.includes(v),
+  maxPages: intWithin(1, 100000), maxCharsPerPage: intWithin(1, 10_000_000)})
+const DEFAULT_LIMITS = Object.freeze({glyphMetrics: true, mergedRuns: false, annotationText: false, evidence: 'off', maxPages: 1000, maxCharsPerPage: 1_000_000})
+const REVIEW_RULES = Object.freeze({...LISTING_RULES, includeSameRevision: isBoolean, layoutCopies: isBoolean})
+const REVIEW_DEFAULTS = Object.freeze({...LISTING, includeSameRevision: false, layoutCopies: false})
 const MAX_DOCUMENT_PAGES = 100000
 const ROTATIONS = Object.freeze([0, 90, 180, 270])
 const STATUSES = Object.freeze(['extracted', 'needsExtraction'])
@@ -31,6 +34,8 @@ const REASONS = Object.freeze(['noText', 'limit', 'malformedText', 'error'])
 const DIRECTIONS = Object.freeze(['ltr', 'rtl', 'ttb'])
 const DEFAULT_ASCENT = 0.8
 const DEFAULT_DESCENT = -0.2
+/** With `evidence: 'strict'`, a page with pictures on this part of it or more does not count as completely read. */
+const STRICT_IMAGE_AREA = 0.25
 const IDENTITY_KEYS = new Set(['scope', 'id', 'version'])
 
 const finite = Number.isFinite
@@ -52,6 +57,13 @@ export async function loadPdfJs() {
   }
 }
 
+/** One message for every file that cannot be read. The code says only whether PDF.js asked for a password. */
+function refuse(error) {
+  let locked = false
+  try { locked = isObject(error) && error.name === 'PasswordException' } catch {} // an error that cannot be read is not forwarded either
+  throw Object.assign(new Error('invalid PDF'), {code: locked ? 'passwordRequired' : 'invalidPdf'})
+}
+
 /**
  * Open PDF bytes with PDF.js, extract every page, then release PDF.js resources. The caller's bytes are copied.
  * Accepts any Uint8Array, including a Node.js Buffer (what fs.readFile returns).
@@ -70,13 +82,13 @@ export async function extractPdfBytes(data, options) {
     task = pdfjs.getDocument({data: copy, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
       verbosity: 0})
     document = await task.promise
-  } catch {
+  } catch (error) {
     await release(task)
-    fail('invalid PDF') // malformed, encrypted or unsupported, thrown or rejected; PDF.js details are not forwarded
+    refuse(error) // malformed, encrypted or unsupported, thrown or rejected; PDF.js details are not forwarded
   }
   try {
     // A document PDF.js opens with no pages is a malformed PDF here, not a malformed PDFDocumentProxy.
-    if (!isObject(document) || !isSafeInteger(document.numPages) || document.numPages < 1) fail('invalid PDF')
+    if (!isObject(document) || !isSafeInteger(document.numPages) || document.numPages < 1) refuse()
     return await extractPdf(document, limits)
   } finally {
     await release(task)
@@ -153,7 +165,7 @@ function quadOf({transform: t, width: w, height: h, ascent: rise, descent: fall,
 const gap = (page, label, reason, geometry = {rotation: null, view: null, size: null}) =>
   ({page, label, ...geometry, status: 'needsExtraction', reason, text: '', spans: []})
 
-async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
+async function extractPage(getPage, page, label, {maxCharsPerPage: maxChars, glyphMetrics, mergedRuns, annotationText, evidence}, layers) {
   let pdfPage
   let geometry
   let list, count
@@ -195,7 +207,7 @@ async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
     if (n > 0) {
       const quad = quadOf(item)
       if (!quad) return gap(page, label, 'error', geometry)
-      items.push(item)
+      items.push({...item, offset: length})
       spans.push({start: length, end: length + n, dir: DIRECTIONS.includes(item.dir) ? item.dir : 'ltr', quad})
     }
     text += item.str
@@ -206,17 +218,50 @@ async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
     }
     if (length > maxChars) return gap(page, label, 'limit', geometry)
   }
-  if (!text.trim()) return gap(page, label, 'noText', geometry) // scanned or blank: needs OCR, never "missing"
-  const {runs, lostText} = await readOperators(pdfPage) // always read: coverage must not depend on a geometry option
-  const incomplete = lostText || await annotationsShowText(pdfPage)
+  const report = evidence !== 'off'
+  if (!text.trim()) { // scanned or blank: needs OCR, never "missing"
+    const {notes} = annotationText ? await readAnnotations(pdfPage, true) : {}
+    return {...gap(page, label, 'noText', geometry), ...(notes ? {annotations: notes} : {})}
+  }
+  // Always read: coverage must not depend on a geometry option.
+  const {runs, stream, lostText, invisibleText, imageArea} = await readOperators(pdfPage, {isVisible: layers.isVisible, view: report ? geometry.view : undefined})
+  let incomplete = layers.uncertain || lostText || items.some(({str}) => isUnreadable(str)) || hasStraySign(text)
+  let seen, notes
+  if (!incomplete || report || annotationText) {
+    const {showsText, drawnStamp, notes: list} = await readAnnotations(pdfPage, annotationText)
+    incomplete ||= showsText
+    notes = list
+    if (report) seen = {invisibleText, imageArea, drawnStamp}
+  }
+  if (evidence === 'strict') incomplete ||= invisibleText || imageArea >= STRICT_IMAGE_AREA || seen.drawnStamp
+  const made = inferredSpaces(items, runs, stream)
   if (glyphMetrics) {
-    const paired = alignRuns(items, runs)
+    const paired = mergedRuns ? alignMerged(items, runs, stream) : alignRuns(items, runs)
     for (const [i, span] of spans.entries()) {
       const metrics = items[i].advances ? {advances: items[i].advances} : paired[i]
       Object.assign(span, readGeometry(metrics, span.end - span.start, span.dir, span.quad))
     }
   }
-  return {page, label, ...geometry, status: 'extracted', ...(incomplete ? {incompleteText: true} : {}), text, spans}
+  return {page, label, ...geometry, status: 'extracted', ...(incomplete ? {incompleteText: true} : {}), text, spans,
+    ...(made.length ? {inferredSpaces: made} : {}), ...(seen ? {evidence: seen} : {}), ...(annotationText && notes ? {annotations: notes} : {})}
+}
+
+/**
+ * What the document says about all its pages. `isVisible` answers for a layer. `uncertain`: no page counts as completely read,
+ * because the file is a form that only an XFA reader can show (its pages say "please wait"), or because a check failed. A host
+ * object without these methods is not checked.
+ */
+async function readLayers(document) {
+  try {
+    const {getOptionalContentConfig, getMetadata} = document
+    const config = getOptionalContentConfig == null ? null : await Reflect.apply(getOptionalContentConfig, document, [])
+    const isVisible = config == null ? undefined : config.isVisible
+    if (config != null && typeof isVisible !== 'function') return {uncertain: true}
+    const metadata = getMetadata == null ? null : await Reflect.apply(getMetadata, document, [])
+    const {IsXFAPresent, IsAcroFormPresent} = metadata?.info ?? {}
+    return {uncertain: IsXFAPresent === true && !IsAcroFormPresent,
+      ...(isVisible ? {isVisible: group => Reflect.apply(isVisible, config, [group])} : {})}
+  } catch { return {uncertain: true} } // the message is not forwarded
 }
 
 /**
@@ -224,7 +269,8 @@ async function extractPage(getPage, page, label, maxChars, glyphMetrics) {
  * Pages without a usable text layer, over a limit or failing in PDF.js are listed in `needsExtraction`.
  */
 export async function extractPdf(pdfDocument, options) {
-  const {maxPages, maxCharsPerPage, glyphMetrics} = readOptions(options, LIMITS, DEFAULT_LIMITS)
+  const settings = readOptions(options, LIMITS, DEFAULT_LIMITS)
+  const {maxPages} = settings
   const {numPages: pageCount, getPage} = isObject(pdfDocument) ? pdfDocument : {}
   if (!isSafeInteger(pageCount) || pageCount < 1 || typeof getPage !== 'function') fail('invalid PDF document')
   if (pageCount > MAX_DOCUMENT_PAGES) fail('page limit exceeded')
@@ -239,10 +285,11 @@ export async function extractPdf(pdfDocument, options) {
     labels = null // labels are display hints only; addressing uses physical page numbers
   }
   const loadPage = page => Reflect.apply(getPage, pdfDocument, [page])
+  const layers = await readLayers(pdfDocument)
   const pages = []
   for (let page = 1; page <= pageCount; page++) {
     const label = labels ? labels[page - 1] : null
-    pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(loadPage, page, label, maxCharsPerPage, glyphMetrics))
+    pages.push(page > maxPages ? gap(page, label, 'limit') : await extractPage(loadPage, page, label, settings, layers))
   }
   const extraction = {pageCount, truncated: pageCount > maxPages, needsExtraction: pages.filter(p => p.status !== 'extracted')
     .map(p => p.page), pages}
@@ -279,7 +326,7 @@ function readExtraction(extraction) {
   if (!isSafeInteger(pageCount) || pageCount < 1 || typeof truncated !== 'boolean' || !listed)
     fail('invalid extraction')
   const pages = denseCopy(rawPages, pageCount, (p, i) => {
-    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, incompleteText, text, spans} = isRecord(p) ? p : {}
+    const {page, status, reason, rotation, userUnit = 1, ocr: rawOcr, view: rawView, incompleteText, inferredSpaces, text, spans} = isRecord(p) ? p : {}
     const view = status === 'extracted' ? readView(rawView) : null
     const ok = finite(userUnit) && userUnit > 0 && userUnit <= 75000 && page === i + 1 &&
       STATUSES.includes(status) && isWellFormedString(text) && Array.isArray(spans) &&
@@ -290,7 +337,7 @@ function readExtraction(extraction) {
       fail('invalid extraction')
     if (rawOcr !== undefined && status !== 'extracted') fail('invalid extraction')
     const ocr = rawOcr === undefined ? null : readOcr(rawOcr, text, p)
-    return {[OWNER]: p, page, status, reason, rotation, userUnit, view, incompleteText, text, spans, ocr}
+    return {[OWNER]: p, page, status, reason, rotation, userUnit, view, incompleteText, inferredSpaces, text, spans, ocr}
   }) ?? fail('invalid extraction')
   const gaps = pages.filter(p => p.status !== 'extracted').map(p => p.page)
   if (gaps.length !== listed.length || gaps.some((p, i) => listed[i] !== p)) fail('invalid extraction')
@@ -441,14 +488,14 @@ export function relocatePdf(ref, extraction, identity, options) {
   const input = reviewInput(extraction, identity)
   const saved = isRecord(ref) && ('decisionId' in ref || 'coverage' in ref) ? readDecisionAnchor(ref) : null
   const at = readAnchor(saved ?? ref, input.source)
-  const {includeSameRevision, ...listing} = readOptions(options, REVIEW_RULES, REVIEW_DEFAULTS)
+  const {includeSameRevision, layoutCopies, ...listing} = readOptions(options, REVIEW_RULES, REVIEW_DEFAULTS)
   const review = includeSameRevision ? listOccurrences(at, input.source, listing) : relocate(at, input.source, listing)
   const verified = review.status === 'verified'
   const matches = review.status === 'ambiguous' || (verified && multiple(input.source, at.quote))
-  return finishReview(input, at, saved, includeSameRevision, review, matches)
+  return finishReview(input, at, saved, includeSameRevision, review, matches, layoutCopies)
 }
 
-function finishReview(input, at, saved, includeSameRevision, review, matches) {
+function finishReview(input, at, saved, includeSameRevision, review, matches, layoutCopies = false) {
   const verified = review.status === 'verified'
   const binding = coverage(input, matches, verified || review.candidates.length > 0)
   if (saved && !includeSameRevision && at.version === input.source.version) {
@@ -464,7 +511,8 @@ function finishReview(input, at, saved, includeSameRevision, review, matches) {
     const choice = {...c, ...binding, quote: at.quote}
     return {...choice, candidateId: candidateId(choice)}
   })
-  return seal({...review, ...binding, candidates})
+  // On the review only. A candidate, and so a decision, stays exactly what was listed and says nothing about other layouts.
+  return seal({...review, ...binding, candidates, ...(layoutCopies ? {layoutCopies: countCopies(at, input.source, closedPages(input), input)} : {})})
 }
 
 const samePages = (a, b) => a.length === b.length && a.every((n, i) => n === b[i])
@@ -486,12 +534,16 @@ function changes(previous, input, binding) {
   return reasons
 }
 
-/** Call only in response to an explicit human choice. A partial decision is local to the selected occurrence. */
+/**
+ * Call only in response to an explicit human choice. A partial decision is local to the selected occurrence.
+ * An unknown key in `action` throws 'invalid options': it is a mistake in the code, and no new choice can repair it.
+ */
 export function confirmPdfRelocation(ref, extraction, identity, choice, action) {
+  let selection
+  try { selection = ownFields(action) } catch { return reopen('staleCandidate') }
+  if (selection && !keysWithin(selection, new Set(['humanSelected']))) fail('invalid options')
+  if (selection?.humanSelected !== true) return reopen('humanSelectionRequired')
   try {
-    const selection = ownFields(action)
-    if (!selection || selection.humanSelected !== true || !keysWithin(selection, new Set(['humanSelected'])))
-      return reopen('humanSelectionRequired')
     const input = reviewInput(extraction, identity)
     const at = readAnchor(ref, input.source)
     const c = readCandidate(choice)
@@ -557,25 +609,40 @@ export class DecisionLog {
 }
 
 // Reflow: the same review for text whose lines, hyphens, ligatures or pages moved. Never a proof that the text is unique.
-const PDF_REFLOW_RULES = Object.freeze({...REFLOW_RULES, originExtraction: () => true, includeSameRevision: v => typeof v === 'boolean'})
-const PDF_REFLOW_DEFAULTS = Object.freeze({...REFLOW_DEFAULTS, includeSameRevision: false})
+const PDF_REFLOW_RULES = Object.freeze({...REFLOW_RULES, originExtraction: () => true, includeSameRevision: isBoolean, inferredSpaces: isBoolean})
+const PDF_REFLOW_DEFAULTS = Object.freeze({...REFLOW_DEFAULTS, includeSameRevision: false, inferredSpaces: false})
 const reflowCoverage = (input, multipleMatches) => ({...coverage(input, multipleMatches), uniquenessProven: false})
 /** Pages that text must not be joined with: not read, read in part, or read with doubt. */
 const closedPages = ({map}) => new Set(map.pages.filter(p => p.status !== 'extracted' || uncertain(p)).map(p => p.page))
+
+/**
+ * For each page, the offsets of the spaces that PDF.js made from a gap. They come from the caller, so they are checked, and only
+ * a space can be one. OCR replaces the text of a page, and its old offsets with it.
+ */
+function madeSpaces(input) {
+  return input.madeSpaces ??= input.map.pages.map(({inferredSpaces: list, ocr, text}) => {
+    if (list === undefined || ocr) return new Set()
+    const chars = Array.from(text)
+    const offsets = denseCopy(list) ?? fail('invalid extraction')
+    if (!offsets.every((at, i) => isSafeInteger(at) && at > (offsets[i - 1] ?? -1) && chars[at] === ' ')) fail('invalid extraction')
+    return new Set(offsets)
+  })
+}
 
 /** List where the quotation continues after a change of layout, for a person to choose. */
 export function relocatePdfReflow(ref, extraction, identity, options) {
   const input = reviewInput(extraction, identity)
   const {source} = input
   const at = readReflowRef(ref, source)
-  const {originExtraction, contextHint, includeSameRevision, ...limits} = readOptions(options, PDF_REFLOW_RULES, PDF_REFLOW_DEFAULTS)
+  const {originExtraction, contextHint, includeSameRevision, inferredSpaces, ...limits} = readOptions(options, PDF_REFLOW_RULES, PDF_REFLOW_DEFAULTS)
   if (originExtraction !== undefined && contextHint !== undefined) fail('invalid options')
   const hint = readHint(contextHint)
   const old = originExtraction === undefined ? undefined
     : reviewInput(originExtraction, {scope: source.scope, id: source.id, version: at.version})
   if (input.inconsistent || old?.inconsistent) fail('invalid extraction')
   const {review, multiple} = listReflow(at, source, closedPages(input), limits,
-    {origin: old && {source: old.source, unread: closedPages(old)}, hint, sameRevision: includeSameRevision, needMultiple: true})
+    {origin: old && {source: old.source, unread: closedPages(old)}, hint, sameRevision: includeSameRevision, needMultiple: true,
+      made: inferredSpaces ? madeSpaces(input) : undefined})
   const binding = reflowCoverage(input, multiple)
   // A page that was not completely read cannot establish that nothing is there.
   if (review.status === 'none' && binding.coverage === 'partial') review.status = 'needsExtraction'
@@ -583,6 +650,20 @@ export function relocatePdfReflow(ref, extraction, identity, options) {
     const fields = {...suggestion, ...binding}
     return {...fields, suggestionId: reflowId(fields)}
   })})
+}
+
+/**
+ * A decision does not say whether the search used `inferredSpaces`. When it dropped a made space, its transforms say so. When
+ * the option only made the list longer, the default reading gives another count, so the second reading is tried as well.
+ */
+function eitherReading(input, transforms, judge) {
+  if (transforms.includes('inferred-space')) return judge(madeSpaces(input))
+  const result = judge()
+  if (result.status !== 'reopenReview' || !input.map.pages.some(page => page.inferredSpaces !== undefined)) return result
+  try {
+    const other = judge(madeSpaces(input))
+    return other.status === 'reopenReview' ? result : other
+  } catch { return result }
 }
 
 const REFLOW_BINDING_KEYS = Object.freeze(['extractionId', 'pageCount', 'coverage', 'missingPages', 'uncertainPages', 'uniquenessProven', 'multipleMatches'])
@@ -605,13 +686,15 @@ export function confirmPdfReflow(ref, extraction, identity, choice, action) {
     const parsed = readReflowChoice(core)
     if (parsed.scope !== input.source.scope || parsed.id !== input.source.id) return reopen('wrongDocument', 'staleCandidate')
     const target = {...input.source, version: parsed.version}
-    const {multiple, confirmation} = acceptReflow(at, target, closedPages(input), parsed.segments)
-    const binding = reflowCoverage(input, multiple)
-    const reasons = changes(fields, input, binding)
-    if (choiceMatches(parsed, confirmation, target)) reasons.push('staleCandidate')
-    if (reasons.length) return reopen(...reasons, 'staleCandidate')
-    const decision = {...confirmation, ...binding}
-    return seal({...decision, decisionId: reflowId(decision)})
+    return eitherReading(input, parsed.transforms, made => {
+      const {multiple, confirmation} = acceptReflow(at, target, closedPages(input), parsed.segments, undefined, made)
+      const binding = reflowCoverage(input, multiple)
+      const reasons = changes(fields, input, binding)
+      if (choiceMatches(parsed, confirmation, target)) reasons.push('staleCandidate')
+      if (reasons.length) return reopen(...reasons, 'staleCandidate')
+      const decision = {...confirmation, ...binding}
+      return seal({...decision, decisionId: reflowId(decision)})
+    })
   } catch { return reopen('staleCandidate') }
 }
 
@@ -636,13 +719,15 @@ export function revalidatePdfReflow(decision, extraction, identity) {
       if (!isRecord(s)) fail('invalid anchor')
       return {...s, scope, id, version}
     })}, source)
-    const {multiple, confirmation} = acceptReflow(at, source, closedPages(input), fields.segments)
-    const binding = reflowCoverage(input, multiple)
-    const reasons = changes(fields, input, binding)
     const core = {...fields}
     for (const key of REFLOW_BINDING_KEYS) delete core[key]
-    if (!confirmation || stable(confirmation) !== stable(core)) reasons.push('staleCandidate')
-    return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, decision: {...confirmation, ...binding, decisionId}})
+    return eitherReading(input, Array.isArray(fields.transforms) ? fields.transforms : [], made => {
+      const {multiple, confirmation} = acceptReflow(at, source, closedPages(input), fields.segments, undefined, made)
+      const binding = reflowCoverage(input, multiple)
+      const reasons = changes(fields, input, binding)
+      if (!confirmation || stable(confirmation) !== stable(core)) reasons.push('staleCandidate')
+      return reasons.length ? reopen(...reasons) : seal({status: 'valid', ...binding, decision: {...confirmation, ...binding, decisionId}})
+    })
   } catch { return reopen('staleCandidate') }
 }
 
@@ -656,7 +741,10 @@ export function resolvePdfBatch(refs, extraction, identity) {
 }
 
 export function relocatePdfBatch(refs, extraction, identity, options) {
-  return reviews(refs, reviewInput(extraction, identity), options, batch)
+  // The batch reads the options itself, once, after the first anchor. Its check of this one also keeps the value.
+  let layoutCopies = false
+  const rules = {...REVIEW_RULES, layoutCopies: value => isBoolean(value) && (layoutCopies = value, true)}
+  return reviews(refs, reviewInput(extraction, identity), options, {...batch, rules, finishReview: (...args) => finishReview(...args, layoutCopies)})
 }
 
 export function revalidatePdfBatch(decisions, extraction, identity) {
